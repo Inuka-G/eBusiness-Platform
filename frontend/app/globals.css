@@ -1,3 +1,4 @@
+
 @import "tailwindcss";
 
 :root {
@@ -8,15 +9,48 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* Stitch admin colours */
+  --color-primary: #983920;
+  --color-primary-container: #B85035;
+  --color-secondary: #516445;
+  --color-secondary-container: #CEE4BD;
+  --color-tertiary: #73503D;
+  --color-tertiary-container: #8E6854;
+
+  --color-surface: #FEF9EF;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F8F3E9;
+  --color-surface-container: #F2EDE3;
+  --color-surface-container-high: #ECE8DE;
+  --color-surface-container-highest: #E7E2D8;
+  --color-surface-variant: #FADCD5;
+
+  --color-on-surface: #1D1C16;
+  --color-on-surface-variant: #56423D;
+  --color-outline: #8A726C;
+  --color-outline-variant: #DDC0B9;
+
+  --color-error: #BA1A1A;
+  --color-error-container: #FFDAD6;
+
+  /* Stitch fonts */
+  --font-display: var(--font-cormorant);
+  --font-headline: var(--font-cormorant);
+  --font-title: var(--font-pt-sans);
+  --font-body: var(--font-pt-sans);
+  --font-label: var(--font-pt-sans);
+  --font-admin-mono: var(--font-pt-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.admin-theme {
+  background: #FEF9EF;
+  color: #1D1C16;
+  font-family: var(--font-pt-sans), sans-serif;
+  min-height: 100vh;
 }
 
 body {
