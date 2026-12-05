@@ -21,6 +21,7 @@
     "firebase": "^13.4.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "prisma": "^6.19.3",
     "typescript": "^7.0.2"
