@@ -1,6 +1,7 @@
 import { Router, type ErrorRequestHandler, type RequestHandler } from "express";
 import {
   createOrderReviewHandler,
+  createOrderTrackingHandler,
   listOrderRecords,
   orderDetails,
   type OrderReviewRouteOptions,
@@ -24,7 +25,10 @@ export function createOrderRouter(
   router.use(authenticate, requireOwner);
   router.get("/", listOrderRecords);
   router.get("/:id", orderDetails);
-  if (review) router.patch("/:id/status", createOrderReviewHandler(review));
+  if (review) {
+    router.patch("/:id/status", createOrderReviewHandler(review));
+    router.patch("/:id/tracking", createOrderTrackingHandler(review));
+  }
   router.use(handleMalformedPath);
   return router;
 }

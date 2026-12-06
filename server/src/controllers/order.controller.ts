@@ -3,6 +3,7 @@ import { getOrderDetails, InvalidOrderRequest, listOrders } from "../services/or
 import { OrderReviewError, reviewStandardOrder, type OrderReviewIntegrations } from "../services/orderReview.service.js";
 import { advanceOrder, type OrderLifecycleIntegrations } from "../services/orderLifecycle.service.js";
 import { cancelOrder, type OrderCancellationIntegrations } from "../services/orderCancellation.service.js";
+import { updateOrderTracking, type OrderTrackingIntegrations } from "../services/orderTracking.service.js";
 
 export interface OrderReviewRouteOptions {
   // Resolve only the verified local owner identity placed on the request by Member 1.
@@ -10,6 +11,7 @@ export interface OrderReviewRouteOptions {
   integrations: OrderReviewIntegrations;
   lifecycle?: OrderLifecycleIntegrations;
   cancellation?: OrderCancellationIntegrations;
+  tracking?: OrderTrackingIntegrations;
 }
 
 function sendOrderError(res: Response, error: unknown, fallback = "Failed to load order information") {
@@ -71,6 +73,25 @@ export function createOrderReviewHandler(options: OrderReviewRouteOptions) {
         return;
       }
       sendOrderError(res, error, "Failed to review order");
+    }
+  };
+}
+
+export function createOrderTrackingHandler(options: OrderReviewRouteOptions) {
+  return async (req: Request<{ id: string }>, res: Response) => {
+    try {
+      if (!options.getVerifiedOwnerId(req)) {
+        res.status(401).json({ success: false, message: "Verified owner identity is required" });
+        return;
+      }
+      const data = await updateOrderTracking(req.params.id, req.body, options.tracking);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      if (error instanceof OrderReviewError) {
+        res.status(error.status).json({ success: false, message: error.message });
+        return;
+      }
+      sendOrderError(res, error, "Failed to update order tracking");
     }
   };
 }
