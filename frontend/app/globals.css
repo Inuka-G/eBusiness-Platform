@@ -1,26 +1,54 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fef9ef;
+  --foreground: #1d1c16;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-primary: #983920;
+  --color-primary-container: #b85035;
+  --color-on-primary: #ffffff;
+  --color-secondary: #516445;
+  --color-secondary-container: #cee4bd;
+  --color-on-secondary-container: #536647;
+  --color-tertiary: #73503d;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f8f3e9;
+  --color-surface-container: #f2ede3;
+  --color-on-surface: #1d1c16;
+  --color-on-surface-variant: #56423d;
+  --color-outline-variant: #ddc0b9;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-headline: "Cormorant Garamond", Georgia, serif;
+  --font-body: "PT Sans", Arial, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
+  min-height: 100%;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "PT Sans", Arial, sans-serif;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  direction: ltr;
+  font-family: "Material Symbols Outlined";
+  font-feature-settings: "liga";
+  font-style: normal;
+  font-weight: normal;
+  letter-spacing: normal;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  -webkit-font-smoothing: antialiased;
 }
