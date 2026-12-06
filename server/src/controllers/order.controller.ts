@@ -1,0 +1,66 @@
+import type { Request, Response } from "express";
+import { getOrderDetails, InvalidOrderRequest, listOrders } from "../services/order.service.js";
+import { OrderReviewError, reviewStandardOrder, type OrderReviewIntegrations } from "../services/orderReview.service.js";
+
+export interface OrderReviewRouteOptions {
+  // Resolve only the verified local owner identity placed on the request by Member 1.
+  getVerifiedOwnerId(req: Request<{ id: string }>): string | undefined;
+  integrations: OrderReviewIntegrations;
+}
+
+function sendOrderError(res: Response, error: unknown, fallback = "Failed to load order information") {
+  if (error instanceof InvalidOrderRequest) {
+    res.status(400).json({ success: false, message: error.message });
+    return;
+  }
+  res.status(500).json({ success: false, message: fallback });
+}
+
+export async function listOrderRecords(req: Request, res: Response) {
+  try {
+    if (req.url.includes("?")) {
+      try {
+        decodeURIComponent(req.url.slice(req.url.indexOf("?") + 1));
+      } catch {
+        throw new InvalidOrderRequest("Invalid query encoding");
+      }
+    }
+    const data = await listOrders(req.query);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    sendOrderError(res, error);
+  }
+}
+
+export async function orderDetails(req: Request<{ id: string }>, res: Response) {
+  try {
+    const data = await getOrderDetails(req.params.id);
+    if (data === null) {
+      res.status(404).json({ success: false, message: "Order not found" });
+      return;
+    }
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    sendOrderError(res, error);
+  }
+}
+
+export function createOrderReviewHandler(options: OrderReviewRouteOptions) {
+  return async (req: Request<{ id: string }>, res: Response) => {
+    try {
+      const ownerId = options.getVerifiedOwnerId(req);
+      if (!ownerId) {
+        res.status(401).json({ success: false, message: "Verified owner identity is required" });
+        return;
+      }
+      const data = await reviewStandardOrder(req.params.id, req.body, ownerId, options.integrations);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      if (error instanceof OrderReviewError) {
+        res.status(error.status).json({ success: false, message: error.message });
+        return;
+      }
+      sendOrderError(res, error, "Failed to review order");
+    }
+  };
+}
