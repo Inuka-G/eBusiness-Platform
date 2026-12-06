@@ -75,9 +75,9 @@ function fixture(state: Partial<State> | null = {}, initialUrl: string | null = 
       // Any write to order status, history, payments or inventory would hit a missing method.
       tx = { order: { async findUnique(query: Prisma.OrderFindUniqueArgs) {
         assert.deepEqual(query.where, { id });
-        if (query.select?.pickmeTrackingUrl) {
-          assert.deepEqual(query.select, { pickmeTrackingUrl: true });
-          return order && { pickmeTrackingUrl: staged.url };
+        if (query.select?.pickMeTrackingUrl) {
+          assert.deepEqual(query.select, { pickMeTrackingUrl: true });
+          return order && { pickMeTrackingUrl: staged.url };
         }
         assert.deepEqual(query.select, {
           orderType: true, deliveryMethod: true, status: true, updatedAt: true, orderNumber: true, customerId: true,
@@ -88,18 +88,18 @@ function fixture(state: Partial<State> | null = {}, initialUrl: string | null = 
         assert.ok(order);
         assert.deepEqual(query.where, {
           id, status: order.status, deliveryMethod: order.deliveryMethod,
-          updatedAt: committed.updatedAt, pickmeTrackingUrl: committed.url,
+          updatedAt: committed.updatedAt, pickMeTrackingUrl: committed.url,
         });
         assert.ok(query.data.updatedAt instanceof Date);
-        assert.deepEqual(query.data, { pickmeTrackingUrl: url, updatedAt: query.data.updatedAt });
-        assert.deepEqual(query.select, { pickmeTrackingUrl: true, updatedAt: true });
+        assert.deepEqual(query.data, { pickMeTrackingUrl: url, updatedAt: query.data.updatedAt });
+        assert.deepEqual(query.select, { pickMeTrackingUrl: true, updatedAt: true });
         assert.ok(order.status === "READY_FOR_DELIVERY" || order.status === "OUT_FOR_DELIVERY");
         assert.equal(order.deliveryMethod, "PICKME_FLASH");
         const result = await persistence.writeUrl(tx, {
           orderId: id, expectedStatus: order.status, expectedDeliveryMethod: order.deliveryMethod,
           expectedUpdatedAt: committed.updatedAt, expectedUrl: committed.url, url,
         });
-        return result.outcome === "saved" ? [{ pickmeTrackingUrl: result.url, updatedAt: result.updatedAt }] : [];
+        return result.outcome === "saved" ? [{ pickMeTrackingUrl: result.url, updatedAt: result.updatedAt }] : [];
       } } } as unknown as Prisma.TransactionClient;
       const result = await run(tx);
       if (failCommit) throw new Prisma.PrismaClientKnownRequestError("Internal detail", {
@@ -177,7 +177,7 @@ test("rejects missing orders, pickup, owner delivery and ineligible or unapprove
 test("updates a PickMe link atomically and makes canonical repeats a no-op", async () => {
   const f = fixture();
   const result = await f.run();
-  assert.deepEqual(result, { id, pickmeTrackingUrl: url, updatedAt: newDate.toISOString() });
+  assert.deepEqual(result, { id, pickMeTrackingUrl: url, updatedAt: newDate.toISOString() });
   assert.deepEqual(f.committed.events, [{
     eventId: "tracking-revision-1", orderId: id, orderNumber: "HHM-101", customerId: "customer-1",
     url, occurredAt: newDate,
@@ -197,7 +197,7 @@ test("allows an approved post-dispatch custom tracking edit only after verifying
     assert.equal(orderId, id);
     return "satisfied";
   };
-  assert.equal((await f.run()).pickmeTrackingUrl, url);
+  assert.equal((await f.run()).pickMeTrackingUrl, url);
 });
 
 test("rejects competing tracking and cancellation writes without staging notifications", async () => {
@@ -255,7 +255,7 @@ test("Prisma adapter reads a null link, conditionally saves it and returns persi
     assert.equal(await prismaOrderTrackingPersistence.readUrl(tx, id), null);
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   const saved = await f.run();
-  assert.deepEqual(saved, { id, pickmeTrackingUrl: url, updatedAt: newDate.toISOString() });
+  assert.deepEqual(saved, { id, pickMeTrackingUrl: url, updatedAt: newDate.toISOString() });
   assert.match(f.committed.events[0].eventId, /^[0-9a-f-]{36}$/);
   const verify = createPickMeTrackingVerifier(prismaOrderTrackingPersistence, { approvedHosts: [host] });
   await f.db.$transaction(async (tx) => {

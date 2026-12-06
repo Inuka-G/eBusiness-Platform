@@ -29,14 +29,20 @@ function sendOrderError(res: Response, error: unknown, fallback = "Failed to loa
 
 export async function listOrderRecords(req: Request, res: Response) {
   try {
-    if (req.url.includes("?")) {
-      try {
-        decodeURIComponent(req.url.slice(req.url.indexOf("?") + 1));
-      } catch {
-        throw new InvalidOrderRequest("Invalid query encoding");
-      }
+    const delimiter = req.url.indexOf("?");
+    const raw = delimiter === -1 ? "" : req.url.slice(delimiter + 1);
+    try {
+      decodeURIComponent(raw);
+    } catch {
+      throw new InvalidOrderRequest("Invalid query encoding");
     }
-    const data = await listOrders(req.query);
+    // Express's default query parser can silently drop parameters past its limit.
+    const params = new URLSearchParams(raw);
+    const query = Object.fromEntries(params);
+    if (params.size !== Object.keys(query).length) {
+      throw new InvalidOrderRequest("Repeated order query parameter");
+    }
+    const data = await listOrders(query);
     res.status(200).json({ success: true, data });
   } catch (error) {
     sendOrderError(res, error);

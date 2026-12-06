@@ -40,8 +40,8 @@ function parseListQuery(query: Readonly<Record<string, unknown>>) {
       throw new InvalidOrderRequest("Unsupported order query parameter");
     }
   }
-  const status = enumFilter(query.status, Object.values(OrderStatus), "status");
-  const orderType = enumFilter(query.orderType, Object.values(OrderType), "orderType");
+  const status = enumFilter(query.status, Object.values(OrderStatus) as readonly OrderStatus[], "status");
+  const orderType = enumFilter(query.orderType, Object.values(OrderType) as readonly OrderType[], "orderType");
   const page = positiveInteger(query.page, 1, "page");
   const pageSize = positiveInteger(query.pageSize, 20, "pageSize");
   if (pageSize > 50) throw new InvalidOrderRequest("pageSize must be at most 50");
@@ -85,7 +85,7 @@ const listSelect = {
 
 const detailSelect = {
   ...listSelect,
-  pickmeTrackingUrl: true,
+  pickMeTrackingUrl: true,
   customer: { select: { name: true, email: true, phone: true } },
   deliveryAddress: true,
   deliveryPhone: true,

@@ -1,2 +1,2 @@
 -- AlterTable
-ALTER TABLE "Order" ADD COLUMN "pickmeTrackingUrl" TEXT;
+ALTER TABLE "Order" ADD COLUMN "pickMeTrackingUrl" TEXT;

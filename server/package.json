@@ -6,7 +6,7 @@
     "dev": "tsx watch src/app.ts",
     "build": "tsc",
     "start": "node dist/src/app.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "tsx --test tests/orderWorkflow.test.ts tests/orderReview.test.ts tests/orderLifecycle.test.ts tests/orderCancellation.test.ts tests/orderTracking.test.ts tests/orderApi.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",

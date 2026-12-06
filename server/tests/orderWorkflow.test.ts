@@ -104,7 +104,7 @@ test("validates order IDs and returns null for a missing order", async (t) => {
 });
 
 test("returns order details with historical prices and a chronological status history query", async (t) => {
-  let pickmeTrackingUrl: string | null = null;
+  let pickMeTrackingUrl: string | null = null;
   const history = [
     { id: "history-1", status: "PENDING_REVIEW", note: null, changedById: null, createdAt },
     {
@@ -114,7 +114,7 @@ test("returns order details with historical prices and a chronological status hi
   ];
   const findUnique = t.mock.fn((_query: Prisma.OrderFindUniqueArgs) => Promise.resolve({
     ...order,
-    pickmeTrackingUrl,
+    pickMeTrackingUrl,
     customer: { ...order.customer, email: "customer@example.test", phone: null },
     deliveryAddress: "Sample delivery address",
     deliveryPhone: null,
@@ -138,7 +138,7 @@ test("returns order details with historical prices and a chronological status hi
   const db = { order: { findUnique } } as unknown as NonNullable<Parameters<typeof getOrderDetails>[1]>;
   const result = await getOrderDetails(orderId, db);
   assert.ok(result);
-  assert.equal(result.pickmeTrackingUrl, null);
+  assert.equal(result.pickMeTrackingUrl, null);
   assert.equal(result.items[0].itemName, "Cake at checkout");
   assert.equal(result.items[0].unitPrice, "17.15");
   assert.equal(result.items[0].subtotal, "34.30");
@@ -150,7 +150,7 @@ test("returns order details with historical prices and a chronological status hi
   assert.equal(Object.hasOwn(result, "payments"), false);
 
   const query = findUnique.mock.calls[0].arguments[0];
-  assert.equal(query.select?.pickmeTrackingUrl, true);
+  assert.equal(query.select?.pickMeTrackingUrl, true);
   assert.deepEqual(query.select?.statusHistory, {
     select: { id: true, status: true, note: true, createdAt: true, changedById: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -163,6 +163,6 @@ test("returns order details with historical prices and a chronological status hi
   assert.deepEqual(query.select?.items, {
     select: { id: true, itemName: true, quantity: true, unitPrice: true, subtotal: true, notes: true },
   });
-  pickmeTrackingUrl = "https://tracking.example/saved";
-  assert.equal((await getOrderDetails(orderId, db))?.pickmeTrackingUrl, pickmeTrackingUrl);
+  pickMeTrackingUrl = "https://tracking.example/saved";
+  assert.equal((await getOrderDetails(orderId, db))?.pickMeTrackingUrl, pickMeTrackingUrl);
 });

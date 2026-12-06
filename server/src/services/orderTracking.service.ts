@@ -39,9 +39,9 @@ export const prismaOrderTrackingPersistence: OrderTrackingPersistence = {
   async readUrl(tx, orderId) {
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { pickmeTrackingUrl: true },
+      select: { pickMeTrackingUrl: true },
     });
-    return order?.pickmeTrackingUrl ?? null;
+    return order?.pickMeTrackingUrl ?? null;
   },
   async writeUrl(tx, change) {
     const [saved] = await tx.order.updateManyAndReturn({
@@ -50,16 +50,16 @@ export const prismaOrderTrackingPersistence: OrderTrackingPersistence = {
         status: change.expectedStatus,
         deliveryMethod: change.expectedDeliveryMethod,
         updatedAt: change.expectedUpdatedAt,
-        pickmeTrackingUrl: change.expectedUrl,
+        pickMeTrackingUrl: change.expectedUrl,
       },
-      data: { pickmeTrackingUrl: change.url, updatedAt: new Date() },
-      select: { pickmeTrackingUrl: true, updatedAt: true },
+      data: { pickMeTrackingUrl: change.url, updatedAt: new Date() },
+      select: { pickMeTrackingUrl: true, updatedAt: true },
     });
     if (!saved) return { outcome: "conflict" };
-    if (saved.pickmeTrackingUrl === null) throw new Error("Tracking write returned no URL");
+    if (saved.pickMeTrackingUrl === null) throw new Error("Tracking write returned no URL");
     return {
       outcome: "saved",
-      url: saved.pickmeTrackingUrl,
+      url: saved.pickMeTrackingUrl,
       updatedAt: saved.updatedAt,
       revisionId: randomUUID(),
     };
@@ -173,7 +173,7 @@ export async function updateOrderTracking(
         throw new OrderReviewError(409, "Order type is not supported for tracking");
       }
       const expectedUrl = await persistence.readUrl(tx, id);
-      if (expectedUrl === url) return { id, pickmeTrackingUrl: url, updatedAt: updatedAt.toISOString() };
+      if (expectedUrl === url) return { id, pickMeTrackingUrl: url, updatedAt: updatedAt.toISOString() };
 
       const recordNotification = integrations?.recordNotificationHandoff;
       if (policy.notification === "required" && !recordNotification) {
@@ -195,7 +195,7 @@ export async function updateOrderTracking(
           occurredAt: write.updatedAt,
         });
       }
-      return { id, pickmeTrackingUrl: write.url, updatedAt: write.updatedAt.toISOString() };
+      return { id, pickMeTrackingUrl: write.url, updatedAt: write.updatedAt.toISOString() };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
