@@ -94,10 +94,10 @@ enum DiscountType {
 model User {
   id           String   @id @default(cuid())
   authId       String?  @unique
-  email        String   @unique
+  email        String?  @unique
   passwordHash String?
   name         String
-  phone                   String?
+  phone                   String?  @unique
   whatsappVerifiedPhone   String?
   whatsappOptedInAt       DateTime?
   address      String?

@@ -7,6 +7,12 @@ loadEnv({ path: path.resolve(process.cwd(), "../.env") });
 
 const parsedPort = Number(process.env.PORT);
 
+const parseCsvEnv = (value?: string): string[] =>
+  (value ?? "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   port: Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 5050,
@@ -17,6 +23,17 @@ export const env = {
   supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY ?? "",
   supabaseSecretKey: process.env.SUPABASE_SECRET_KEY ?? "",
   supabaseJwksUrl: process.env.SUPABASE_JWKS_URL ?? "",
+  firebaseProjectId:
+    process.env.FIREBASE_PROJECT_ID?.trim() ||
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() ||
+    "ebusiness-platform",
+  firebaseClientEmail: process.env.FIREBASE_CLIENT_EMAIL?.trim() ?? "",
+  firebasePrivateKey: (process.env.FIREBASE_PRIVATE_KEY ?? "").replace(
+    /\\n/g,
+    "\n",
+  ),
+  ownerEmails: parseCsvEnv(process.env.OWNER_EMAILS),
+  adminInviteCode: process.env.ADMIN_INVITE_CODE ?? "",
 } as const;
 
 export default env;

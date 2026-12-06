@@ -24,6 +24,7 @@ Run the next block from the repository root in a second window.
 cd frontend
 npm ci
 set "NEXT_PUBLIC_API_URL=http://127.0.0.1:5000/api"
+set "NEXT_PUBLIC_WHATSAPP_DEMO=1"
 npm run dev -- --hostname 127.0.0.1
 ```
 
@@ -33,7 +34,7 @@ From `server`, run `npm run whatsapp:test` to check signatures, phone formatting
 
 ## Enable live WhatsApp
 
-Use a development PostgreSQL or Supabase database with existing orders and a Supabase Auth owner account. Set `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` in `server/.env`. Copy the WhatsApp keys from `server/.env.example`. The owner's Supabase user ID must match the active Prisma `User.authId` with role `OWNER`. Put only `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.local`.
+Use a development PostgreSQL database with existing orders and the team’s Firebase owner sign-in. Configure the database and Firebase Admin settings from `server/.env.example`, and the browser Firebase settings from `frontend/.env.example`. Sign in through `/admin/login` using an active owner account. The demo switch only applies to the WhatsApp page in development.
 
 ```cmd
 cd server
@@ -70,7 +71,7 @@ Create and approve the utility templates in WhatsApp Manager using **positional*
 
 ## Connect the team workflows
 
-The following endpoints run on the project's Express server under `/api/whatsapp/workflows`. They expect the bearer access token of the signed-in owner. Orders and quotations must already exist.
+The following endpoints run on the project's Express server under `/api/whatsapp/workflows`. They expect the bearer Firebase ID token of the signed-in owner. Orders and quotations must already exist.
 
 | Action | Endpoint | Body |
 | --- | --- | --- |

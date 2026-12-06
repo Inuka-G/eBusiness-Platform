@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useAuth } from "@/hooks/useAuth";
+import { API_URL, ApiError } from "@/lib/api/client";
+import { getFirebaseAuth } from "@/lib/auth/firebase";
 
 type Mode = "cloud" | "demo" | "disabled";
 type Message = { id: string; direction: "INBOUND" | "OUTBOUND"; text: string; happenedAt: string; status?: string };
 type Conversation = { phone: string; name?: string | null; order?: string; replyUntil: string | null; latest: Message | null };
 type Thread = { messages: Message[]; older: string | null };
 
-const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/$/, "") + "/whatsapp";
+const base = API_URL.replace(/\/$/, "") + "/whatsapp";
 const emptyThread: Thread = { messages: [], older: null };
 const demoEvents = {
   confirm: "Confirm order",
@@ -21,13 +25,8 @@ const messageStatuses: Record<string, string> = {
   sent: "Sent", delivered: "Delivered", read: "Read", failed: "Send not confirmed",
 };
 
-class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-  }
-}
-
-async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
+async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = path === "/mode" ? null : await getFirebaseAuth()?.currentUser?.getIdToken();
   const response = await fetch(base + path, {
     ...options,
     headers: {
@@ -38,7 +37,7 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
   });
   if (!response.ok) {
     const data = await response.json().catch(() => null) as { message?: string } | null;
-    throw new ApiError(data?.message ?? "The WhatsApp service could not complete the request.", response.status);
+    throw new ApiError(response.status, data?.message ?? "The WhatsApp service could not complete the request.");
   }
   return response.status === 204 ? undefined as T : response.json();
 }
@@ -53,23 +52,9 @@ function conversationPath(phone: string) {
   return `/conversations/${encodeURIComponent(phone)}`;
 }
 
-async function authenticate(email: string, password: string): Promise<string> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) throw new Error("Configure Supabase in frontend/.env.local before signing in.");
-  const response = await fetch(new URL("/auth/v1/token?grant_type=password", url), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: key },
-    body: JSON.stringify({ email, password }),
-  });
-  const data = await response.json() as { access_token?: string };
-  if (!response.ok || !data.access_token) throw new Error("Could not sign in. Check your owner account details.");
-  return data.access_token;
-}
-
 export default function WhatsAppInbox() {
   const [mode, setMode] = useState<Mode>();
-  const [token, setToken] = useState("");
+  const { user, firebaseUser } = useAuth();
   const [query, setQuery] = useState("");
   const [chats, setChats] = useState<Conversation[]>([]);
   const [selected, setSelected] = useState<Conversation | null>(null);
@@ -81,18 +66,18 @@ export default function WhatsAppInbox() {
   const [loadingChats, setLoadingChats] = useState(true);
   const [loadingThread, setLoadingThread] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState<number | null>(null);
   const [livePage, setLivePage] = useState(true);
   const search = useRef<HTMLInputElement>(null);
   const threadPane = useRef<HTMLDivElement>(null);
   const phone = selected?.phone;
-  const canRead = mode === "demo" || (mode === "cloud" && Boolean(token));
+  const canRead = mode === "demo" || (mode === "cloud" && user?.role === "OWNER" && Boolean(firebaseUser));
   const replyUntil = chats.find((chat) => chat.phone === phone)?.replyUntil ?? selected?.replyUntil;
-  const canReply = Boolean(replyUntil && Date.parse(replyUntil) > now);
+  const canReply = Boolean(replyUntil && now !== null && Date.parse(replyUntil) > now);
 
   useEffect(() => {
     const controller = new AbortController();
-    api<{ mode: Mode }>("/mode", "", { signal: controller.signal })
+    api<{ mode: Mode }>("/mode", { signal: controller.signal })
       .then((data) => setMode(data.mode))
       .catch(() => {
         if (!controller.signal.aborted) setError("Could not connect to the backend. Start the server and reload this page.");
@@ -104,11 +89,13 @@ export default function WhatsAppInbox() {
     if (!canRead) return;
     const controller = new AbortController();
     const update = () => {
-      api<{ conversations: Conversation[] }>(`/conversations?q=${encodeURIComponent(query)}`, token, { signal: controller.signal })
-        .then((result) => setChats(result.conversations))
+      api<{ conversations: Conversation[] }>(`/conversations?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        .then((result) => {
+          setNow(Date.now());
+          setChats(result.conversations);
+        })
         .catch((issue: unknown) => {
           if (!controller.signal.aborted) {
-            if (issue instanceof ApiError && issue.status === 401) setToken("");
             setError(issue instanceof Error ? issue.message : "Could not load conversations.");
           }
         })
@@ -126,13 +113,13 @@ export default function WhatsAppInbox() {
       clearTimeout(timeout);
       clearInterval(interval);
     };
-  }, [canRead, query, refresh, token]);
+  }, [canRead, query, refresh]);
 
   useEffect(() => {
     if (!phone || !canRead || !livePage) return;
     const controller = new AbortController();
     const update = () => {
-      api<Thread>(`${conversationPath(phone)}/messages`, token, { signal: controller.signal })
+      api<Thread>(`${conversationPath(phone)}/messages`, { signal: controller.signal })
         .then(setThread)
         .catch((issue: unknown) => {
           if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : "Could not load messages.");
@@ -147,7 +134,7 @@ export default function WhatsAppInbox() {
       controller.abort();
       clearInterval(interval);
     };
-  }, [phone, canRead, livePage, refresh, token]);
+  }, [phone, canRead, livePage, refresh]);
 
   useEffect(() => {
     const pane = threadPane.current;
@@ -164,28 +151,11 @@ export default function WhatsAppInbox() {
     setLivePage(true);
   }
 
-  async function submitLogin(formEvent: FormEvent<HTMLFormElement>) {
-    formEvent.preventDefault();
-    const form = formEvent.currentTarget;
-    const data = new FormData(form);
-    setBusy(true);
-    setError("");
-    try {
-      setToken(await authenticate(String(data.get("email")), String(data.get("password"))));
-      setLoadingChats(true);
-      form.reset();
-    } catch (issue) {
-      setError(issue instanceof Error ? issue.message : "Could not sign in.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function runAction(path: string, body: object) {
     setBusy(true);
     setError("");
     try {
-      await api(path, token, { method: "POST", body: JSON.stringify(body) });
+      await api(path, { method: "POST", body: JSON.stringify(body) });
       setLivePage(true);
       return true;
     } catch (issue) {
@@ -209,7 +179,7 @@ export default function WhatsAppInbox() {
     setLivePage(false);
     setError("");
     try {
-      const older = await api<Thread>(`${conversationPath(phone)}/messages?before=${encodeURIComponent(thread.older)}`, token);
+      const older = await api<Thread>(`${conversationPath(phone)}/messages?before=${encodeURIComponent(thread.older)}`);
       setThread((current) => ({ messages: [...older.messages, ...current.messages], older: older.older }));
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : "Could not load earlier messages.");
@@ -226,22 +196,14 @@ export default function WhatsAppInbox() {
           {mode && <span className="rounded-full bg-secondary-container px-3 py-1 text-xs font-bold text-secondary">
             {mode === "cloud" ? "Cloud API configured" : mode === "demo" ? "Demo mode" : "Disabled"}
           </span>}
-          {token && <button type="button" className="text-sm font-bold text-primary underline" onClick={() => {
-            openChat(null); setChats([]); setToken("");
-          }}>Sign out of inbox</button>}
         </div>
       </header>
 
       {error && <p role="alert" className="border-b border-outline-variant/35 px-4 py-2 text-sm text-error sm:px-7">{error}</p>}
       {!mode && !error && <p className="p-6">Connecting to the backend…</p>}
       {mode === "disabled" && <p className="p-6">The WhatsApp inbox is disabled on this server.</p>}
-      {mode === "cloud" && !token && (
-        <form onSubmit={submitLogin} className="mx-4 mt-6 grid max-w-sm gap-3 rounded-2xl border border-outline-variant/45 bg-surface-container-lowest p-5 sm:mx-7">
-          <h2 className="text-lg font-bold">Owner sign-in</h2>
-          <label className="grid gap-1 text-sm">Email<input name="email" type="email" autoComplete="username" required className="rounded-lg border border-outline-variant px-3 py-2" /></label>
-          <label className="grid gap-1 text-sm">Password<input name="password" type="password" autoComplete="current-password" required className="rounded-lg border border-outline-variant px-3 py-2" /></label>
-          <button disabled={busy} className="rounded-full bg-primary px-4 py-2 text-sm font-bold text-white">{busy ? "Signing in…" : "Sign in"}</button>
-        </form>
+      {mode === "cloud" && !canRead && (
+        <p className="p-6 text-sm">Use the <Link href="/admin/login?redirect=%2Fadmin%2Fwhatsapp" className="font-bold text-primary underline">kitchen owner sign-in</Link> to open the live inbox.</p>
       )}
 
       {canRead && <div className="grid min-w-0 gap-4 p-4 sm:p-6 md:h-[calc(100dvh-4rem)] md:min-h-[36rem] md:grid-cols-[minmax(12rem,30%)_minmax(0,1fr)]">

@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import express, { Router, type NextFunction, type Request, type Response } from "express";
+import { authenticate } from "../middleware/auth.middleware.js";
+import { requireRole } from "../middleware/rbac.middleware.js";
 import prisma from "../config/database.js";
 import env from "../config/env.js";
 import { addDemoMessage, getDemoChat, listDemoChats, runDemoEvent } from "../services/whatsapp-demo.service.js";
@@ -16,8 +18,8 @@ const workflows = createWhatsAppWorkflows(prisma);
 const listLimit = 50;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
-if (live && (!appSecret || !verifyToken || !env.supabaseUrl || !env.supabasePublishableKey)) {
-  throw new Error("WhatsApp cloud mode requires webhook secrets and Supabase Auth configuration.");
+if (live && (!appSecret || !verifyToken)) {
+  throw new Error("WhatsApp cloud mode requires webhook secrets.");
 }
 
 function safeEqual(actual: unknown, expected: string) {
@@ -37,31 +39,6 @@ function requiredText(value: unknown, field: string, max = 200) {
 function clientId(value: unknown) {
   if (typeof value !== "string" || !uuid.test(value)) throw new WorkflowError(400, "Provide a valid message ID.");
   return value;
-}
-
-async function requireOwner(req: Request, res: Response, next: NextFunction) {
-  if (mode === "demo") return next();
-  if (mode === "disabled") throw new WorkflowError(503, "WhatsApp is not configured.");
-  const token = req.get("Authorization");
-  if (!token?.startsWith("Bearer ")) throw new WorkflowError(401, "Sign in with your owner account.");
-  let identity: Awaited<ReturnType<typeof fetch>>;
-  try {
-    identity = await fetch(new URL("/auth/v1/user", env.supabaseUrl), {
-      headers: { Authorization: token, apikey: env.supabasePublishableKey },
-      signal: AbortSignal.timeout(5_000),
-    });
-  } catch {
-    throw new WorkflowError(503, "The sign-in service is temporarily unavailable.");
-  }
-  if (!identity.ok) throw new WorkflowError(401, "Your session expired. Sign in again.");
-  const user = await identity.json() as { id?: string };
-  if (!user.id) throw new WorkflowError(401, "Sign in again.");
-  const owner = await prisma.user.findUnique({ where: { authId: user.id }, select: { role: true, isActive: true } });
-  if (owner?.role !== "OWNER" || !owner.isActive) {
-    throw new WorkflowError(403, "This inbox is available to the active owner account.");
-  }
-  res.set("Cache-Control", "no-store");
-  next();
 }
 
 export const whatsappWebhook = Router();
@@ -97,7 +74,14 @@ const router = Router();
 router.get("/mode", (_req, res) => {
   res.set("Cache-Control", "no-store").json({ mode });
 });
-router.use(requireOwner);
+const ownerOnly = requireRole("OWNER");
+router.use((_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  if (mode === "disabled") throw new WorkflowError(503, "WhatsApp is not configured.");
+  next();
+});
+router.use((req, res, next) => cloud ? authenticate(req, res, next) : next());
+router.use((req, res, next) => cloud ? ownerOnly(req, res, next) : next());
 
 router.get("/conversations", async (req, res) => {
   const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 120).toLowerCase() : "";
