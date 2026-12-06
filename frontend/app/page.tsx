@@ -1,78 +1,74 @@
+import Image from "next/image";
 import Link from "next/link";
 
 const categories = [
   {
     title: "Short Eats & Pastries",
     description: "Cutlets, rolls, patties & savoury puffs",
-    image:
-      "https://lh3.googleusercontent.com/aida/ALJJyrBZkbtjH6M1JDqz4zB6Y_Jzo26s8Wtzm5FItaC7L5mCm10rmSa5T0IdHxKhpYIyzzQqpOmENos5tDkUWzXSNGPFewLHntRvx9Uab0WzOfaCxJ7_MEgD8V8ysSa-XvjQ3hxyUonD6Hcc68whoNZ1aQvYhxXI48hh1Pwmebm-0WpdXm_tIYL-KZhnamB9zlQr9yoNDsA_dWC-RFF4U6FeMq2kEkU3bOM80mC4ywWcl-w6L256D4h9JEc9",
+    image: "/products/short-eats-platter.jpeg",
       alt: "Golden Sri Lankan fish cutlets, rolls, and patties",
   },
   {
     title: "Dinner Packs",
     description: "Hearty rice, curries & home-cooked sides",
-    image:
-      "https://lh3.googleusercontent.com/aida/ALJJyrBmL2yX4hW0cE89WXljXL-TIKKLR1K18BzBtN-ANfEFGswM32yGrlL8iKyldkI74z3kxEEhWy1uADF1QSomaPy5AFR6K4hyULUzGfxfd7JNnj0GM6Qmwoiu_EDk0Brb6wwVj8OkIRrqsx7MqWvWjV3xOzMSKaoCkzaeEiOhX2s0fSVeXUAFW1iw2L5bbwzol25ptmhAT8GNKeslDJ-YyL4hL1qdttqqjYKoUKAGvU8VDuxSMo9Jy1MLWbxv",
+    image: undefined,
       alt: "A home-cooked rice and curry dinner pack",
   },
   {
     title: "Pasta, Burgers & Sandwiches",
     description: "Creamy pasta bakes, brioche burgers & clubs",
-    image:
-      "https://lh3.googleusercontent.com/aida/ALJJyrBNtFtUBl3g3n3wVCmt-loY4qInOhfEwr0bxYYgyabVWBUMYTKDuTOn6CqZgjNAkYNF08oxPBrfztY6AbcMwP8dTpoR0eOqOHAdciCwvcSW5ndOWTQl6Be00lqAifIA6plH1gii2Q5xIdD8Bvkv62GSAKV8fRFnqbQy-LCg2qpztZTU9yUSX9l3JHfWKdRhadcYBOHxxWT1ZSckdfVw2fTF2gxMj-_e3etOkLBYwADI1WphNg",
+    image: "/products/creamy-chicken-pasta.jpeg",
       alt: "Creamy chicken pasta freshly prepared in a home kitchen",
   },
   {
     title: "Customised Cakes & Platters",
     description: "Made-to-order celebration cakes & party trays",
-    image:
-      "https://lh3.googleusercontent.com/aida/ALJJyrCl6hTZBnlCB86_7ZBZNNG-7MiKLVLKSzOfKV-03FDWs24OTYrrzfwKaxazAzRgKQGIxFZVZSVmnu0C4f-FonJzOIL_dABOr0Bv8DCgTW1OBVmCSRvgGJD1na96MO1eDdqEq95NiUZY9tSCGkOK2L5PdARKh28u1KDrwawFJY4LZ4mjmCJ2Bh3TRorMr37bK4RALmZHcxyyISFS59Uyn-9VVU_8sz-wJ1xyONqAD1gKeBJbgg",
+    image: "/products/red-velvet-cake.jpeg",
       alt: "A decorated celebration cake",
   },
 ];
 
-// Temporary display data from the Stitch reference. Replace prices with Hasi's confirmed menu prices.
 const featuredProducts = [
   {
-    name: "Sri Lankan Fish Cutlets (6 pcs)",
-    description: "Spiced mackerel and potato rolled in crisp golden breadcrumbs, fried fresh to order.",
+    name: "Fish Cutlet · Large",
+    description: "A homemade large fish cutlet with a crisp golden coating.",
+    price: 100,
+    availability: "Order Ahead",
+    image: "/products/fish-cutlets.jpeg",
+    alt: "Homemade fish cutlets",
+  },
+  {
+    name: "Chicken & Sausage Pizza · Small",
+    description: "A small homemade pizza topped with chicken and sausage.",
     price: 1250,
-    availability: "Available Today",
-    image: categories[0].image,
-    alt: categories[0].alt,
+    availability: "3 Days Notice",
+    image: "/products/chicken-pizza.jpeg",
+    alt: "Chicken and sausage pizza",
   },
   {
-    name: "Yellow Rice & Chicken Curry Pack",
-    description: "Fragrant yellow rice served with chicken curry, seeni sambol, and dhal.",
-    price: 1600,
-    availability: "Available Today",
-    image: categories[1].image,
-    alt: categories[1].alt,
-  },
-  {
-    name: "Devilled Chicken Penne Pasta",
-    description: "Penne tossed in a creamy tomato-herb sauce with tender devilled chicken.",
-    price: 1850,
-    availability: "Made to Order",
-    image: categories[2].image,
-    alt: categories[2].alt,
+    name: "Creamy Cheese & Chicken Pasta",
+    description: "Creamy pasta with cheese and chicken, 100 g portion.",
+    price: 850,
+    availability: "Order Ahead",
+    image: "/products/creamy-chicken-pasta.jpeg",
+    alt: "Creamy cheese and chicken pasta",
   },
 ];
 
 const galleryImages = [
   {
-    src: "https://lh3.googleusercontent.com/aida/ALJJyrA0tEDh8kvQP-D1y1q6Rls3hd12v_OtamLZTEwrC6L4y7DvNVRqiy5ExQ1f0_vuO-XnRODJog4BnPYp64rsHMdTsmHpNKpyWOQJ_N_SVC72ERp32C0VjIxbc_6cKTmGUroWPxT16NdFb7BhGO9jPmNHWdvKqycq17RgVsXKSrlKJIxgV2M8kHQAXGcK5MwMc1b4Er_x4Vp0UjgNXoJ8S7GWDrh1WDQZLLB-FqNlQ45oTSxXD3wFDg",
+    src: "/products/short-eats-platter.jpeg",
     alt: "Homemade party snack platter",
   },
   {
-    src: "https://lh3.googleusercontent.com/aida/ALJJyrBKbOytkKJ07aeDXhCmKuojp2wPzm_0pIcQlOUDBs35nCJnPBQwCPWKYeDBlYVpig90Ptwrc3q7sr3gyUOvMH9V8hC9BgsfeqB9M9jaSOmDD_V915T2KH2hZOQskoqiCEDzJtdJkPWRCqToa1HPO3tzfzWn0NGF7DdJRRhSHVPXSXyJqmcaO6ajVrTkoO33aAjwnFMsp7lFWfgbymaIrm6hcyTl99QnI7K51ii1AumXUubyY7-J",
+    src: "/products/burger.jpeg",
     alt: "Homemade chicken burger",
   },
   {
-    src: "https://lh3.googleusercontent.com/aida/ALJJyrBeciZStps3b4r-L3u9dn-TDjIihytvNBWzoGEfdrewt19UpX8TmYz1QMFuGVq8QJN5sLwanPlksVsAKWElcje7Rhb5mIArFVdgLim7w0Qmj8BlQYbNLsU8-7Z1j0UsQgoEJw0MdynYWY170FVYljeCXFINP1xNKnICblMHg3GUG0uk2Aytttn2qDO7nZJK5-f_kBADb0g5xOCbxun3n2Eeq1WNh4rxII6eiFoaNfgXxfjDhkDam8QS",
-    alt: "Toasted chicken club sandwiches",
+    src: "/products/rainbow-sandwich-platter.jpeg",
+    alt: "Rainbow vegetable sandwiches from Hasi's Home Made",
   },
-  { src: categories[3].image, alt: categories[3].alt },
+  { src: "/products/red-velvet-cake.jpeg", alt: "Red velvet celebration cake" },
 ];
 
 const values = [
@@ -98,15 +94,19 @@ function FoodImage({
   alt,
   className,
 }: {
-  src: string;
+  src?: string;
   alt: string;
   className: string;
 }) {
-  return (
-    // These are StitchGen's remote image assets. Load eagerly so they appear while the page is being reviewed.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} className={className} loading="eager" decoding="async" />
-  );
+  if (!src) {
+    return (
+      <div className={`flex items-center justify-center bg-surface-container text-primary/50 ${className}`} role="img" aria-label={alt}>
+        <span className="material-symbols-outlined text-5xl" aria-hidden="true">restaurant</span>
+      </div>
+    );
+  }
+
+  return <Image src={src} alt={alt} className={className} width={1200} height={900} />;
 }
 
 export default function Home() {
@@ -181,7 +181,7 @@ export default function Home() {
           </div>
           <div className="overflow-hidden rounded-2xl border border-outline-variant/50 bg-surface-container-lowest shadow-md">
             <FoodImage
-              src="https://lh3.googleusercontent.com/aida/ALJJyrBXVxZzDBzIBol7hEv_ZhWXMd7GHWgUB2LZVzdB0fCgg-Dibkk8SiGvE42LTGggaTIK8660Pp33Iy5EPJotZLZjTBewuu9nmg1jz0jpTCftvonmMhvivTjJ-O2BMV5P4d1Wd9FJvqpEkgJkQS0S158WDerOtuoM39fBushVSZR7LmhjpeYU1kWSwxCO4mmHOGexhfh8gfPfSo4cJnnpcDTW6PoQ0QbdOeU5Osug-5N7ZTtlWw7t"
+              src="/images/home11.png"
               alt="A spread of homemade food on a family table"
               className="h-72 w-full object-cover sm:h-96 lg:h-[460px]"
             />
@@ -248,7 +248,7 @@ export default function Home() {
         <section id="our-story" className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-16">
           <div className="overflow-hidden rounded-2xl border border-outline-variant/50 shadow-sm">
             <FoodImage
-              src="https://lh3.googleusercontent.com/aida/ALJJyrANRP7MZ3gOeG5Mz5JJ6dkCtShser7bP6Vab-kYIFpVXdG2uxbzvVcjGgOVnZPgL7L_vhSZ5a4708Xd4CJttW2N9RK7R0msUKCVbPRej6N3mOMIvTi7ReZl4Ki4Y4egAmNnGxcA6AydVtPbcs04jHmJFGWPK2XW7tchHtAVLhK3Htbq08h3idSxCCmwvDzMCuRVL-dhNA8uavdtORzbHITSugWjL6bYgROwHRdwvanVyia1XzglkEU"
+              src="/images/home-baker.png"
               alt="Preparing homemade food in a family kitchen"
               className="h-72 w-full object-cover sm:h-96"
             />
