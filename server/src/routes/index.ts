@@ -1,5 +1,6 @@
 import { Router } from "express";
 import financeRoutes from "./finance.routes.js";
+import whatsappRoutes from "./whatsapp.routes.js";
 
 const router = Router();
 
@@ -12,5 +13,6 @@ router.get("/health", (_req, res) => {
 });
 
 router.use("/finance", financeRoutes);
+router.use("/whatsapp", whatsappRoutes);
 
 export default router;

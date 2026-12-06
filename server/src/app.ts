@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import env from "./config/env.js";
 import prisma from "./config/database.js";
 import apiRoutes from "./routes/index.js";
+import { startWhatsAppWorker, whatsappWebhook } from "./routes/whatsapp.routes.js";
 
 const app = express();
 
@@ -29,6 +30,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+app.use("/api/whatsapp/webhook", whatsappWebhook);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -56,6 +58,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   });
 });
 
+let stopWhatsAppWorker: (() => void) | undefined;
 const server = app.listen(env.port, (error?: Error) => {
   if (error) {
     console.error(`Failed to start server on port ${env.port}:`, error.message);
@@ -66,11 +69,13 @@ const server = app.listen(env.port, (error?: Error) => {
     }
     process.exit(1);
   }
+  stopWhatsAppWorker = startWhatsAppWorker();
   console.log(`Server running on http://localhost:${env.port} (${env.nodeEnv})`);
 });
 
 const shutdown = async (signal: string) => {
   console.log(`${signal} received, shutting down gracefully...`);
+  stopWhatsAppWorker?.();
   server.close(async () => {
     await prisma.$disconnect();
     process.exit(0);

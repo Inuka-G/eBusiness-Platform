@@ -11,7 +11,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "prisma:status": "prisma migrate status",
-    "prisma:studio": "prisma studio"
+    "prisma:studio": "prisma studio",
+    "whatsapp:test": "node --import tsx --test tests/whatsapp.test.ts"
   },
   "author": "",
   "license": "ISC",
