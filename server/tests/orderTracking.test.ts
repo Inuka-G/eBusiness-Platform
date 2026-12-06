@@ -5,6 +5,7 @@ import { InvalidOrderRequest } from "../src/services/order.service.js";
 import { OrderReviewError } from "../src/services/orderReview.service.js";
 import {
   createPickMeTrackingVerifier,
+  prismaOrderTrackingPersistence,
   updateOrderTracking,
   validateTrackingUrl,
   type OrderTrackingIntegrations,
@@ -52,7 +53,7 @@ function fixture(state: Partial<State> | null = {}, initialUrl: string | null = 
       }
       staged.url = change.url;
       staged.updatedAt = newDate;
-      return { outcome: "saved", updatedAt: newDate, revisionId: "tracking-revision-1" };
+      return { outcome: "saved", url: change.url, updatedAt: newDate, revisionId: "tracking-revision-1" };
     },
   };
   const integrations: OrderTrackingIntegrations = {
@@ -74,10 +75,31 @@ function fixture(state: Partial<State> | null = {}, initialUrl: string | null = 
       // Any write to order status, history, payments or inventory would hit a missing method.
       tx = { order: { async findUnique(query: Prisma.OrderFindUniqueArgs) {
         assert.deepEqual(query.where, { id });
+        if (query.select?.pickmeTrackingUrl) {
+          assert.deepEqual(query.select, { pickmeTrackingUrl: true });
+          return order && { pickmeTrackingUrl: staged.url };
+        }
         assert.deepEqual(query.select, {
           orderType: true, deliveryMethod: true, status: true, updatedAt: true, orderNumber: true, customerId: true,
         });
         return order && { ...order, updatedAt: staged.updatedAt, orderNumber: "HHM-101", customerId: "customer-1" };
+      },
+      async updateManyAndReturn(query: Prisma.OrderUpdateManyAndReturnArgs) {
+        assert.ok(order);
+        assert.deepEqual(query.where, {
+          id, status: order.status, deliveryMethod: order.deliveryMethod,
+          updatedAt: committed.updatedAt, pickmeTrackingUrl: committed.url,
+        });
+        assert.ok(query.data.updatedAt instanceof Date);
+        assert.deepEqual(query.data, { pickmeTrackingUrl: url, updatedAt: query.data.updatedAt });
+        assert.deepEqual(query.select, { pickmeTrackingUrl: true, updatedAt: true });
+        assert.ok(order.status === "READY_FOR_DELIVERY" || order.status === "OUT_FOR_DELIVERY");
+        assert.equal(order.deliveryMethod, "PICKME_FLASH");
+        const result = await persistence.writeUrl(tx, {
+          orderId: id, expectedStatus: order.status, expectedDeliveryMethod: order.deliveryMethod,
+          expectedUpdatedAt: committed.updatedAt, expectedUrl: committed.url, url,
+        });
+        return result.outcome === "saved" ? [{ pickmeTrackingUrl: result.url, updatedAt: result.updatedAt }] : [];
       } } } as unknown as Prisma.TransactionClient;
       const result = await run(tx);
       if (failCommit) throw new Prisma.PrismaClientKnownRequestError("Internal detail", {
@@ -224,4 +246,50 @@ test("dispatch verifier reuses approved storage and URL policy without performin
     assert.equal(await unapproved(tx, id), "unsatisfied");
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   assert.equal(f.attempts.writes, 0);
+});
+
+test("Prisma adapter reads a null link, conditionally saves it and returns persisted values", async () => {
+  const f = fixture();
+  f.integrations.persistence = prismaOrderTrackingPersistence;
+  await f.db.$transaction(async (tx) => {
+    assert.equal(await prismaOrderTrackingPersistence.readUrl(tx, id), null);
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  const saved = await f.run();
+  assert.deepEqual(saved, { id, pickmeTrackingUrl: url, updatedAt: newDate.toISOString() });
+  assert.match(f.committed.events[0].eventId, /^[0-9a-f-]{36}$/);
+  const verify = createPickMeTrackingVerifier(prismaOrderTrackingPersistence, { approvedHosts: [host] });
+  await f.db.$transaction(async (tx) => {
+    assert.equal(await prismaOrderTrackingPersistence.readUrl(tx, id), url);
+    assert.equal(await verify(tx, id), "satisfied");
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  assert.deepEqual(await f.run(), saved);
+  assert.equal(f.attempts.writes, 1);
+  assert.equal(f.attempts.notifications, 1);
+});
+
+test("Prisma adapter compares the previous URL and handles a lost conditional write", async () => {
+  const previousUrl = `https://${host}/previous`;
+  for (const kind of ["tracking", "cancellation"] as const) {
+    const f = fixture({}, previousUrl);
+    f.integrations.persistence = prismaOrderTrackingPersistence;
+    f.conflict(kind);
+    await assert.rejects(f.run(), errorWith(409, /changed during tracking update/));
+    assert.equal(f.attempts.writes, 1);
+    assert.equal(f.attempts.notifications, 0);
+    assert.deepEqual(f.committed, { url: previousUrl, updatedAt: oldDate, events: [] });
+  }
+});
+
+test("a required handoff failure blocks or rolls back the Prisma adapter write", async () => {
+  const f = fixture();
+  f.integrations.persistence = prismaOrderTrackingPersistence;
+  const writer = f.integrations.recordNotificationHandoff;
+  delete f.integrations.recordNotificationHandoff;
+  await assert.rejects(f.run(), errorWith(503, /notification handoff/));
+  assert.equal(f.attempts.writes, 0);
+  f.integrations.recordNotificationHandoff = writer;
+  f.failHandoff();
+  await assert.rejects(f.run(), /handoff failed/);
+  assert.equal(f.attempts.writes, 1);
+  assert.deepEqual(f.committed, { url: null, updatedAt: oldDate, events: [] });
 });

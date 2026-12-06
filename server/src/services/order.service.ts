@@ -85,6 +85,7 @@ const listSelect = {
 
 const detailSelect = {
   ...listSelect,
+  pickmeTrackingUrl: true,
   customer: { select: { name: true, email: true, phone: true } },
   deliveryAddress: true,
   deliveryPhone: true,

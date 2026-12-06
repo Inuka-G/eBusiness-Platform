@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DeliveryMethod, OrderStatus, OrderType, Prisma } from "@prisma/client";
 import prisma from "../config/database.js";
 import { InvalidOrderRequest, validateOrderId } from "./order.service.js";
@@ -25,14 +26,45 @@ interface TrackingWrite {
 
 // The approved adapter must compare all expected values atomically on the Order
 // row, change only the link and updatedAt, and return a unique committed revision
-// key for this edit. No schema or production adapter exists in this checkout.
+// key for this edit. The handoff writer persists that key before commit.
 export interface OrderTrackingPersistence {
   readUrl(tx: Transaction, orderId: string): Promise<string | null>;
   writeUrl(tx: Transaction, change: TrackingWrite): Promise<
-    | { outcome: "saved"; updatedAt: Date; revisionId: string }
+    | { outcome: "saved"; url: string; updatedAt: Date; revisionId: string }
     | { outcome: "conflict" | "unavailable" }
   >;
 }
+
+export const prismaOrderTrackingPersistence: OrderTrackingPersistence = {
+  async readUrl(tx, orderId) {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { pickmeTrackingUrl: true },
+    });
+    return order?.pickmeTrackingUrl ?? null;
+  },
+  async writeUrl(tx, change) {
+    const [saved] = await tx.order.updateManyAndReturn({
+      where: {
+        id: change.orderId,
+        status: change.expectedStatus,
+        deliveryMethod: change.expectedDeliveryMethod,
+        updatedAt: change.expectedUpdatedAt,
+        pickmeTrackingUrl: change.expectedUrl,
+      },
+      data: { pickmeTrackingUrl: change.url, updatedAt: new Date() },
+      select: { pickmeTrackingUrl: true, updatedAt: true },
+    });
+    if (!saved) return { outcome: "conflict" };
+    if (saved.pickmeTrackingUrl === null) throw new Error("Tracking write returned no URL");
+    return {
+      outcome: "saved",
+      url: saved.pickmeTrackingUrl,
+      updatedAt: saved.updatedAt,
+      revisionId: randomUUID(),
+    };
+  },
+};
 
 export interface OrderTrackingIntegrations {
   policy?: TrackingUrlPolicy & {
@@ -159,11 +191,11 @@ export async function updateOrderTracking(
           orderId: id,
           orderNumber: order.orderNumber,
           customerId: order.customerId,
-          url,
+          url: write.url,
           occurredAt: write.updatedAt,
         });
       }
-      return { id, pickmeTrackingUrl: url, updatedAt: write.updatedAt.toISOString() };
+      return { id, pickmeTrackingUrl: write.url, updatedAt: write.updatedAt.toISOString() };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
