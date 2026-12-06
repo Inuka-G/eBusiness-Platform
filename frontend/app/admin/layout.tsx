@@ -1,6 +1,6 @@
 
 import { Cormorant_Garamond, PT_Sans, PT_Mono } from "next/font/google";
-import AdminSidebar from "@/components/admin/AdminSidebar";
+import AdminShell from "@/components/admin/AdminShell";
 
 const cormorant = Cormorant_Garamond({
   variable: "--font-cormorant",
@@ -25,13 +25,9 @@ export default function AdminLayout({
 }: LayoutProps<"/admin">) {
   return (
     <div
-      className={`${cormorant.variable} ${ptSans.variable} ${ptMono.variable} admin-theme min-h-screen lg:flex`}
+      className={`${cormorant.variable} ${ptSans.variable} ${ptMono.variable} admin-theme min-h-screen`}
     >
-      <AdminSidebar />
-
-      <div className="min-w-0 flex-1">
-        {children}
-      </div>
+      <AdminShell>{children}</AdminShell>
     </div>
   );
 }

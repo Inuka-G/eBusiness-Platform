@@ -1,4 +1,5 @@
 import { Router } from "express";
+import authRoutes from "./auth.routes.js";
 import financeRoutes from "./finance.routes.js";
 
 const router = Router();
@@ -11,6 +12,7 @@ router.get("/health", (_req, res) => {
   });
 });
 
+router.use("/auth", authRoutes);
 router.use("/finance", financeRoutes);
 
 export default router;

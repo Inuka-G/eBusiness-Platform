@@ -137,3 +137,9 @@ A **centralised web application** with:
 - Better financial management and pricing decisions.
 - Improved customer satisfaction and repeat purchases.
 - Sustainable, gradual business growth.
+
+server is running on port 5050 make sure always frontend connect to this port for req res
+
+
+# auth 
+customers use phone otp authenication admin use email password authetication 
