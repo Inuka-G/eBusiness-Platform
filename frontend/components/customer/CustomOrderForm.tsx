@@ -31,6 +31,7 @@ export default function CustomOrderForm({
   });
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [submittedOrder, setSubmittedOrder] = useState<CustomOrder | null>(null);
 
   const update = (name: string, value: string | number) =>
     setForm((current) => ({ ...current, [name]: value }));
@@ -39,9 +40,11 @@ export default function CustomOrderForm({
     event.preventDefault();
     setSubmitting(true);
     setMessage("");
+    setSubmittedOrder(null);
     try {
       const order = await submitCustomOrder(form);
       onCreated(order);
+      setSubmittedOrder(order);
       setMessage("Request submitted. The owner can now prepare your quotation.");
       setForm((current) => ({
         ...current,
@@ -60,7 +63,18 @@ export default function CustomOrderForm({
   };
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-5 shadow-sm sm:p-7">
+    <form
+      onSubmit={submit}
+      onFocusCapture={(event) => {
+        const input = event.target as HTMLInputElement;
+        if (input.type === "number") input.select();
+      }}
+      onClick={(event) => {
+        const input = event.target as HTMLInputElement;
+        if (input.type === "number") input.select();
+      }}
+      className="rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-5 shadow-sm sm:p-7"
+    >
       <div className="mb-6">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Tell us your idea</p>
         <h2 className="mt-1 font-headline text-2xl font-bold">Customized order request</h2>
@@ -107,7 +121,8 @@ export default function CustomOrderForm({
         )}
       </div>
 
-      {message && <div className={`mt-5 rounded-lg px-4 py-3 text-sm ${message.startsWith("Request submitted") ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{message}</div>}
+      {submittedOrder && <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-bold">Request submitted successfully</p><p className="mt-1">Request number: <b>{submittedOrder.orderNumber}</b></p><p>Status: <b>Pending owner review</b></p><p className="mt-2">The owner will review your requirements and prepare a quotation.</p></div>}
+      {message && !submittedOrder && <div className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{message}</div>}
       <button disabled={submitting} className="mt-6 w-full rounded-xl bg-primary px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-60">
         {submitting ? "Submitting request..." : "Submit customized order request"}
       </button>

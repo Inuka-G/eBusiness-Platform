@@ -10,6 +10,9 @@ export default function QuotationView({ order, onUpdated }: { order: CustomOrder
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const quotation = order.quotation;
+  const displayStatus = quotation?.status === "DRAFT" && quotation.notes?.includes("Customer revision request:")
+    ? "REVISION REQUESTED"
+    : quotation?.status.replaceAll("_", " ") ?? order.status.replaceAll("_", " ");
 
   const respond = async (action: "ACCEPT" | "REJECT" | "REVISION") => {
     if (!quotation) return;
@@ -23,7 +26,7 @@ export default function QuotationView({ order, onUpdated }: { order: CustomOrder
     <article className="rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><p className="text-xs font-bold uppercase tracking-wider text-primary">{order.orderNumber}</p><h3 className="mt-1 font-headline text-xl font-bold">{order.customDescription}</h3><p className="mt-1 text-sm text-on-surface-variant">Required {new Date(order.requestedDate).toLocaleDateString("en-LK", { dateStyle: "medium" })} · Qty {order.servingSize}</p></div>
-        <span className="rounded-full bg-surface-container px-3 py-1 text-xs font-bold">{quotation?.status.replaceAll("_", " ") ?? order.status.replaceAll("_", " ")}</span>
+        <span className={`rounded-full px-3 py-1 text-xs font-bold ${displayStatus === "ACCEPTED" ? "bg-emerald-100 text-emerald-800" : displayStatus === "SENT" ? "bg-blue-100 text-blue-800" : displayStatus === "REJECTED" ? "bg-red-100 text-red-800" : displayStatus === "REVISION REQUESTED" ? "bg-purple-100 text-purple-800" : "bg-amber-100 text-amber-800"}`}>{displayStatus}</span>
       </div>
       {!quotation && <p className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">The owner is reviewing ingredients and costs. Your quotation will appear here.</p>}
       {quotation && (
