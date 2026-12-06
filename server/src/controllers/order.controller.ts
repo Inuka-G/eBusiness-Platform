@@ -1,11 +1,13 @@
 import type { Request, Response } from "express";
 import { getOrderDetails, InvalidOrderRequest, listOrders } from "../services/order.service.js";
 import { OrderReviewError, reviewStandardOrder, type OrderReviewIntegrations } from "../services/orderReview.service.js";
+import { advanceOrder, type OrderLifecycleIntegrations } from "../services/orderLifecycle.service.js";
 
 export interface OrderReviewRouteOptions {
   // Resolve only the verified local owner identity placed on the request by Member 1.
   getVerifiedOwnerId(req: Request<{ id: string }>): string | undefined;
   integrations: OrderReviewIntegrations;
+  lifecycle?: OrderLifecycleIntegrations;
 }
 
 function sendOrderError(res: Response, error: unknown, fallback = "Failed to load order information") {
@@ -53,7 +55,11 @@ export function createOrderReviewHandler(options: OrderReviewRouteOptions) {
         res.status(401).json({ success: false, message: "Verified owner identity is required" });
         return;
       }
-      const data = await reviewStandardOrder(req.params.id, req.body, ownerId, options.integrations);
+      const body: unknown = req.body;
+      const advancing = typeof body === "object" && body !== null && "action" in body && body.action === "advance";
+      const data = advancing
+        ? await advanceOrder(req.params.id, body, ownerId, options.lifecycle)
+        : await reviewStandardOrder(req.params.id, body, ownerId, options.integrations);
       res.status(200).json({ success: true, data });
     } catch (error) {
       if (error instanceof OrderReviewError) {
