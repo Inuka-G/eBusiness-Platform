@@ -50,10 +50,9 @@ const monthNames = [
 ];
 
 export default function FinancePage() {
-  const currentDate = new Date();
-
-  const [month, setMonth] = useState(currentDate.getMonth() + 1);
-  const [year, setYear] = useState(currentDate.getFullYear());
+  const [month, setMonth] = useState<number | null>(null);
+  const [year, setYear] = useState<number | null>(null);
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
 
   const [dashboard, setDashboard] =
     useState<DashboardStats | null>(null);
@@ -75,8 +74,22 @@ export default function FinancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  
+  // Initialize current month and year after the component mounts.
   useEffect(() => {
+    const currentDate = new Date();
+
+    const currentMonth = currentDate.getMonth() + 1;
+    const year = currentDate.getFullYear();
+
+    setMonth(currentMonth);
+    setYear(year);
+    setCurrentYear(year);
+  }, []);
+
+  // Load financial reports when the selected month or year changes.
+  useEffect(() => {
+    if (month === null || year === null) return;
+
     let isMounted = true;
 
     const loadReports = async () => {
@@ -144,7 +157,10 @@ export default function FinancePage() {
     [expenses, month]
   );
 
-  const selectedMonthLabel = `${monthNames[month - 1]} ${year}`;
+  const selectedMonthLabel =
+    month !== null && year !== null
+      ? `${monthNames[month - 1]} ${year}`
+      : "Loading...";
 
   const estimatedProfit = profit?.totalEstimatedProfit ?? 0;
   const actualProfit = profit?.totalActualProfit ?? 0;
@@ -225,8 +241,9 @@ export default function FinancePage() {
 
           <select
             id="report-month"
-            value={month}
+            value={month ?? ""}
             onChange={(event) => setMonth(Number(event.target.value))}
+            disabled={month === null}
             className="min-w-44 rounded-md border border-outline-variant bg-white px-4 py-2.5 text-sm text-on-surface"
           >
             {monthNames.map((name, index) => (
@@ -247,19 +264,21 @@ export default function FinancePage() {
 
           <select
             id="report-year"
-            value={year}
+            value={year ?? ""}
             onChange={(event) => setYear(Number(event.target.value))}
+            disabled={year === null}
             className="min-w-32 rounded-md border border-outline-variant bg-white px-4 py-2.5 text-sm text-on-surface"
           >
-            {Array.from({ length: 5 }, (_, index) => {
-              const selectedYear = currentDate.getFullYear() - index;
+            {currentYear !== null &&
+              Array.from({ length: 5 }, (_, index) => {
+                const selectedYear = currentYear - index;
 
-              return (
-                <option key={selectedYear} value={selectedYear}>
-                  {selectedYear}
-                </option>
-              );
-            })}
+                return (
+                  <option key={selectedYear} value={selectedYear}>
+                    {selectedYear}
+                  </option>
+                );
+              })}
           </select>
         </div>
 
@@ -333,7 +352,7 @@ export default function FinancePage() {
           </h2>
 
           <p className="mt-1 text-sm text-on-surface-variant">
-            Recorded payments by month in {year}
+            Recorded payments by month in {year ?? "..."}
           </p>
 
           <div className="mt-6 flex flex-col gap-4">
@@ -374,7 +393,7 @@ export default function FinancePage() {
           </h2>
 
           <p className="mt-1 text-sm text-on-surface-variant">
-            Recorded expenses by month in {year}
+            Recorded expenses by month in {year ?? "..."}
           </p>
 
           <div className="mt-6 flex flex-col gap-4">
