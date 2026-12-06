@@ -7,16 +7,18 @@ type Transaction = Prisma.TransactionClient;
 type PrerequisiteResult = "satisfied" | "unsatisfied" | "unavailable";
 type CheckPrerequisite = (tx: Transaction, orderId: string) => Promise<PrerequisiteResult>;
 
-type LifecycleEvent = {
+export type FulfilmentEvent = {
   historyId: string;
-  action: "advance";
   orderId: string;
   orderNumber: string;
   customerId: string;
   previousStatus: OrderStatus;
-  status: OrderStatus;
   occurredAt: Date;
-};
+} & (
+  | { action: "advance"; status: OrderStatus }
+  | { action: "cancel"; status: typeof OrderStatus.CANCELLED }
+);
+type RecordFulfilmentHandoff = (tx: Transaction, event: FulfilmentEvent) => Promise<void>;
 
 // Proposed Member 4 integration contracts. Adapters use the supplied transaction
 // for database work. Message delivery and other external calls happen after commit.
@@ -33,7 +35,7 @@ export interface OrderLifecycleIntegrations {
     tracking: "required" | "not-required";
     verifyTracking?: CheckPrerequisite;
   };
-  recordNotificationHandoff?(tx: Transaction, event: LifecycleEvent): Promise<void>;
+  recordNotificationHandoff?: RecordFulfilmentHandoff;
 }
 
 function parseAdvancement(input: unknown) {
@@ -71,7 +73,7 @@ function canAdvance(from: OrderStatus, to: OrderStatus, method: DeliveryMethod):
   }
 }
 
-async function requirePrerequisite(
+export async function requirePrerequisite(
   tx: Transaction,
   orderId: string,
   check: CheckPrerequisite | undefined,

@@ -17,6 +17,10 @@ type ReviewEvent = {
 type ReviewOrder = { id: string; totalAmount: Prisma.Decimal };
 type RequestedDelivery = { requestedDate: Date | null; deliveryDate: Date | null };
 type Transaction = Prisma.TransactionClient;
+type AssessRefund = (
+  tx: Transaction,
+  order: ReviewOrder,
+) => Promise<"required" | "not-required" | "unavailable">;
 
 // Proposed Member 4 contracts. Adapters must use the supplied transaction for
 // database work and must not make external calls. No production adapters are wired.
@@ -38,10 +42,7 @@ export interface OrderReviewIntegrations {
   };
   rejection?: {
     targetStatus: typeof OrderStatus.CANCELLED;
-    assessRefund?(
-      tx: Transaction,
-      order: ReviewOrder,
-    ): Promise<"required" | "not-required" | "unavailable">;
+    assessRefund?: AssessRefund;
     recordRefundHandoff?(tx: Transaction, event: ReviewEvent): Promise<void>;
   };
   // Record a durable handoff keyed by historyId if the team agrees to one.
@@ -53,6 +54,16 @@ export class OrderReviewError extends Error {
   constructor(public readonly status: 404 | 409 | 503, message: string) {
     super(message);
   }
+}
+
+export function validateOrderReason(reason: unknown, action: "Rejection" | "Cancellation"): string {
+  if (
+    typeof reason !== "string" || reason.length > 500 ||
+    reason.trim().length === 0 || reason.includes("\u0000")
+  ) {
+    throw new InvalidOrderRequest(`${action} reason must be non-blank text of at most 500 characters`);
+  }
+  return reason.trim();
 }
 
 function parseReviewRequest(input: unknown): ReviewRequest {
@@ -74,13 +85,7 @@ function parseReviewRequest(input: unknown): ReviewRequest {
     throw new InvalidOrderRequest("Unexpected order review field");
   }
   if (action === "confirm") return { action, expectedStatus };
-  if (
-    typeof reason !== "string" || reason.length > 500 ||
-    reason.trim().length === 0 || reason.includes("\u0000")
-  ) {
-    throw new InvalidOrderRequest("Rejection reason must be non-blank text of at most 500 characters");
-  }
-  return { action, expectedStatus, reason: reason.trim() };
+  return { action, expectedStatus, reason: validateOrderReason(reason, "Rejection") };
 }
 
 const reviewSelect = {
@@ -121,6 +126,20 @@ async function confirmationReservation(
   return reserveIngredients;
 }
 
+export async function requireRefundHandoff<Writer>(
+  tx: Transaction,
+  order: ReviewOrder,
+  assessRefund: AssessRefund | undefined,
+  writer: Writer | undefined,
+) {
+  if (!assessRefund) throw new OrderReviewError(503, "Authoritative refund assessment is unavailable");
+  const refund = await assessRefund(tx, order);
+  if (refund === "unavailable") throw new OrderReviewError(503, "Authoritative refund assessment is unavailable");
+  if (refund === "not-required") return undefined;
+  if (refund !== "required" || !writer) throw new OrderReviewError(503, "Required refund handoff is unavailable");
+  return writer;
+}
+
 async function rejectionHandoff(
   tx: Transaction,
   { id, totalAmount }: ReviewOrder,
@@ -129,12 +148,7 @@ async function rejectionHandoff(
   if (policy?.targetStatus !== OrderStatus.CANCELLED || !policy.assessRefund) {
     throw new OrderReviewError(503, "Order rejection policy or refund assessment is unavailable");
   }
-  const refund = await policy.assessRefund(tx, { id, totalAmount });
-  if (refund === "not-required") return undefined;
-  if (refund !== "required" || !policy.recordRefundHandoff) {
-    throw new OrderReviewError(503, "Required refund handoff is unavailable");
-  }
-  return policy.recordRefundHandoff;
+  return requireRefundHandoff(tx, { id, totalAmount }, policy.assessRefund, policy.recordRefundHandoff);
 }
 
 export async function reviewStandardOrder(
