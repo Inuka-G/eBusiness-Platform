@@ -34,6 +34,17 @@ export const env = {
   ),
   ownerEmails: parseCsvEnv(process.env.OWNER_EMAILS),
   adminInviteCode: process.env.ADMIN_INVITE_CODE ?? "",
+  payhereMerchantId: process.env.PAYHERE_MERCHANT_ID?.trim() ?? "",
+  payhereMerchantSecret: process.env.PAYHERE_MERCHANT_SECRET?.trim() ?? "",
+  payhereSandbox:
+    (process.env.PAYHERE_SANDBOX ?? "true").trim().toLowerCase() !== "false",
+  frontendUrl: (
+    process.env.FRONTEND_URL?.trim() || "http://localhost:3000"
+  ).replace(/\/+$/, ""),
+  backendPublicUrl: (process.env.BACKEND_PUBLIC_URL?.trim() || "").replace(
+    /\/+$/,
+    "",
+  ),
 } as const;
 
 export default env;
