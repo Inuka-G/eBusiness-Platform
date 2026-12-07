@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { getProducts } from "@/lib/api/products";
 
 const categories = [
   {
@@ -109,7 +110,26 @@ function FoodImage({
   return <Image src={src} alt={alt} className={className} width={1200} height={900} />;
 }
 
-export default function Home() {
+export default async function Home() {
+  let homeProducts = featuredProducts;
+  try {
+    const products = await getProducts();
+    const featuredIds = ["cutlets", "chicken-sausage-pizza", "creamy-cheese-chicken-pasta"];
+    const apiFeatured = featuredIds.map((id) => products.find((product) => product.id === id));
+    if (apiFeatured.every((product) => product && product.options[0])) {
+      homeProducts = apiFeatured.map((product) => ({
+        name: product!.name,
+        description: product!.description,
+        price: product!.options[0].price,
+        availability: "Made to order",
+        image: product!.image ?? "/products/short-eats-platter.jpeg",
+        alt: product!.imageAlt ?? product!.name,
+      }));
+    }
+  } catch {
+    // Keep the local featured items visible until the API is configured.
+  }
+
   return (
     <div className="min-h-screen bg-background text-on-surface">
       <header className="sticky top-0 z-30 border-b border-outline-variant/60 bg-background/95 backdrop-blur">
@@ -223,7 +243,7 @@ export default function Home() {
             </Link>
           </div>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-            {featuredProducts.map((product) => (
+            {homeProducts.map((product) => (
               <article key={product.name} className="flex h-full flex-col overflow-hidden rounded-2xl border border-outline-variant/50 bg-white shadow-sm">
                 <Link href="/products" aria-label={`Browse ${product.name}`} className="block overflow-hidden">
                   <FoodImage src={product.image} alt={product.alt} className="h-52 w-full object-cover transition-transform duration-300 hover:scale-105 sm:h-56" />

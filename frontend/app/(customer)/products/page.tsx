@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   catalogueCategories,
   catalogueProducts,
 } from "@/data/catalogue-products";
+import { getProducts } from "@/lib/api/products";
+import type { CatalogueProduct } from "@/types/product";
 
 const formatLkr = (price: number) =>
   `LKR ${price.toLocaleString("en-LK")}`;
@@ -14,11 +16,27 @@ const formatLkr = (price: number) =>
 export default function ProductCataloguePage() {
   const [activeCategory, setActiveCategory] = useState("All Items");
   const [search, setSearch] = useState("");
+  const [products, setProducts] = useState<CatalogueProduct[]>(catalogueProducts);
+
+  useEffect(() => {
+    let isCurrent = true;
+    getProducts()
+      .then((items) => {
+        if (isCurrent && items.length > 0) setProducts(items);
+      })
+      .catch((error: unknown) => {
+        console.warn("Using the local catalogue because the product API is unavailable.", error);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
 
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return catalogueProducts.filter((product) => {
+    return products.filter((product) => {
       const matchesCategory =
         (activeCategory === "All Items" && product.category !== "Cakes") ||
         product.category === activeCategory;
@@ -36,7 +54,7 @@ export default function ProductCataloguePage() {
 
       return matchesCategory && matchesSearch;
     });
-  }, [activeCategory, search]);
+  }, [activeCategory, products, search]);
 
   return (
     <div className="min-h-screen bg-background text-on-surface">
