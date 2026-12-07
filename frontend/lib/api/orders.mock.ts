@@ -2,6 +2,8 @@ import {
   DEFAULT_ORDER_PAGE_SIZE,
   ORDER_STATUSES,
   normalizeOrderFilters,
+  parseOrderReason,
+  safeTrackingHref,
   validateOrderId,
   type DeliveryMethod,
   type OrderData,
@@ -131,11 +133,7 @@ function validateAction(request: OrderStatusActionRequest): string | null {
     case "reject":
     case "cancel":
       fields.push("reason");
-      if (typeof request.reason !== "string" || !request.reason.trim() ||
-        request.reason.length > 500 || request.reason.includes("\0")) {
-        throw new ApiError(400, "Reason must be non-blank text of at most 500 characters");
-      }
-      reason = request.reason.trim();
+      reason = parseOrderReason(request.reason);
       break;
     default:
       throw new ApiError(400, "Invalid order action");
@@ -146,23 +144,40 @@ function validateAction(request: OrderStatusActionRequest): string | null {
   return reason;
 }
 
+function nextDemoStatus(order: OrderDetails): "IN_PREPARATION" | "READY_FOR_DELIVERY" | "OUT_FOR_DELIVERY" | "DELIVERED" | undefined {
+  switch (order.status) {
+    case "CONFIRMED": return "IN_PREPARATION";
+    case "IN_PREPARATION": return "READY_FOR_DELIVERY";
+    case "READY_FOR_DELIVERY": return order.deliveryMethod === "PICKUP" ? "DELIVERED" : "OUT_FOR_DELIVERY";
+    case "OUT_FOR_DELIVERY": return order.deliveryMethod === "PICKUP" ? undefined : "DELIVERED";
+  }
+}
+
+export function getDemoOrderPolicy(order: OrderDetails) {
+  const fixture = fixtures.find(({ key }) => fixtureId(key) === order.id);
+  const nextStatus = nextDemoStatus(order);
+  return {
+    nextStatus,
+    confirmationEligible: fixture?.eligibleForConfirmation === true,
+    hasCustomHandoff: order.orderType === "STANDARD" || fixture?.customHandoff === true,
+    dispatchNeedsLink: nextStatus === "OUT_FOR_DELIVERY" &&
+      order.deliveryMethod === "PICKME_FLASH" && !order.pickMeTrackingUrl,
+    canCancel: cancellationStages.includes(order.status),
+    canEditTracking: order.deliveryMethod === "PICKME_FLASH" &&
+      (order.status === "READY_FOR_DELIVERY" || order.status === "OUT_FOR_DELIVERY"),
+  };
+}
+
 function advance(order: OrderDetails, target: OrderStatus, now: string): OrderStatusActionResponse {
-  const { id, status, deliveryMethod } = order;
-  const pickup = deliveryMethod === "PICKUP";
-  if (status === "CONFIRMED" && target === "IN_PREPARATION") return { id, status: target };
-  if (status === "IN_PREPARATION" && target === "READY_FOR_DELIVERY") {
-    return { id, status: target, preparedAt: now };
+  const { id } = order;
+  const { nextStatus, dispatchNeedsLink } = getDemoOrderPolicy(order);
+  if (!nextStatus || target !== nextStatus) {
+    throw new ApiError(409, "Order transition is not allowed for this state and delivery method");
   }
-  if (status === "READY_FOR_DELIVERY" && target === "OUT_FOR_DELIVERY" && !pickup) {
-    if (deliveryMethod === "PICKME_FLASH" && !order.pickMeTrackingUrl) {
-      throw new ApiError(409, "Add a demo PickMe tracking link before dispatch");
-    }
-    return { id, status: target };
-  }
-  if (target === "DELIVERED" && (pickup ? status === "READY_FOR_DELIVERY" : status === "OUT_FOR_DELIVERY")) {
-    return { id, status: target, deliveredAt: now };
-  }
-  throw new ApiError(409, "Order transition is not allowed for this state and delivery method");
+  if (dispatchNeedsLink) throw new ApiError(409, "Add a demo PickMe tracking link before dispatch");
+  if (nextStatus === "READY_FOR_DELIVERY") return { id, status: nextStatus, preparedAt: now };
+  if (nextStatus === "DELIVERED") return { id, status: nextStatus, deliveredAt: now };
+  return { id, status: nextStatus };
 }
 
 function parseTrackingUrl(request: TrackingUpdateRequest): string {
@@ -170,20 +185,14 @@ function parseTrackingUrl(request: TrackingUpdateRequest): string {
     Object.keys(request).length !== 1 || typeof request.url !== "string") {
     throw new ApiError(400, "Expected a request containing only the tracking URL");
   }
-  const value = request.url.trim();
-  const authority = /^https:\/\/([^/?#]+)/i.exec(value)?.[1];
-  if (!authority || value.length > 2048 || /[\s\\]/u.test(value) || /[@%]/u.test(authority) ||
-    Array.from(value).some((character) => character < " " || character === "\x7f") ||
-    /%(?![\da-f]{2})/i.test(value)) {
-    throw new ApiError(400, "Invalid HTTPS tracking URL");
-  }
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new ApiError(400, "Invalid HTTPS tracking URL");
-  }
-  if (url.hostname !== syntheticTrackingHost || url.port || url.href.length > 2048) {
+  return validateDemoTrackingUrl(request.url);
+}
+
+export function validateDemoTrackingUrl(value: string): string {
+  const href = safeTrackingHref(value.trim());
+  if (!href) throw new ApiError(400, "Enter an absolute HTTPS URL of at most 2,048 characters without credentials");
+  const url = new URL(href);
+  if (url.hostname !== syntheticTrackingHost || url.port) {
     throw new ApiError(400, `Use an HTTPS demo tracking link on ${syntheticTrackingHost}`);
   }
   return url.href;
@@ -191,8 +200,6 @@ function parseTrackingUrl(request: TrackingUpdateRequest): string {
 
 export function createMockOrderData(): OrderData {
   const orders = new Map(fixtures.map((fixture) => [fixtureId(fixture.key), buildOrder(fixture)]));
-  const confirmationEligible = new Set(fixtures.filter((fixture) => fixture.eligibleForConfirmation).map(({ key }) => fixtureId(key)));
-  const customHandoffs = new Set(fixtures.filter((fixture) => fixture.customHandoff).map(({ key }) => fixtureId(key)));
 
   function getOrder(id: string) {
     validateOrderId(id);
@@ -202,7 +209,7 @@ export function createMockOrderData(): OrderData {
   }
 
   function requireCustomHandoff(order: OrderDetails) {
-    if (order.orderType === "CUSTOM" && !customHandoffs.has(order.id)) {
+    if (!getDemoOrderPolicy(order).hasCustomHandoff) {
       throw new ApiError(409, "Custom order handoff is unavailable");
     }
   }
@@ -236,7 +243,7 @@ export function createMockOrderData(): OrderData {
           if (order.orderType !== "STANDARD" || order.status !== "PENDING_REVIEW") {
             throw new ApiError(409, "Only pending standard orders can be reviewed");
           }
-          if (request.action === "confirm" && !confirmationEligible.has(id)) {
+          if (request.action === "confirm" && !getDemoOrderPolicy(order).confirmationEligible) {
             throw new ApiError(409, "Order payment is not eligible in this demo scenario");
           }
           result = request.action === "confirm"
@@ -244,7 +251,7 @@ export function createMockOrderData(): OrderData {
             : { id, status: "CANCELLED", cancelledAt: now };
           break;
         case "cancel":
-          if (!cancellationStages.includes(order.status)) throw new ApiError(409, "Order cannot be cancelled in its current state");
+          if (!getDemoOrderPolicy(order).canCancel) throw new ApiError(409, "Order cannot be cancelled in its current state");
           requireCustomHandoff(order);
           result = { id, status: "CANCELLED", cancelledAt: now };
           break;
@@ -271,8 +278,7 @@ export function createMockOrderData(): OrderData {
       validateOrderId(id);
       const url = parseTrackingUrl(request);
       const order = getOrder(id);
-      if (order.deliveryMethod !== "PICKME_FLASH" ||
-        (order.status !== "READY_FOR_DELIVERY" && order.status !== "OUT_FOR_DELIVERY")) {
+      if (!getDemoOrderPolicy(order).canEditTracking) {
         throw new ApiError(409, "Tracking edits are not available for this order");
       }
       requireCustomHandoff(order);

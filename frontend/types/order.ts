@@ -139,6 +139,31 @@ export interface OrderData {
 }
 
 export const DEFAULT_ORDER_PAGE_SIZE = 20;
+export const MAX_ORDER_REASON_LENGTH = 500;
+export const MAX_TRACKING_URL_LENGTH = 2048;
+
+export function parseOrderReason(value: unknown): string {
+  if (typeof value !== "string" || !value.trim() ||
+    value.length > MAX_ORDER_REASON_LENGTH || value.includes("\0")) {
+    throw new ApiError(400, "Reason must be non-blank text of at most 500 characters");
+  }
+  return value.trim();
+}
+
+export function safeTrackingHref(value: string | null): string | null {
+  const authority = value && /^https:\/\/([^/?#]+)/i.exec(value)?.[1];
+  if (!value || value.length > MAX_TRACKING_URL_LENGTH ||
+    !authority || /[@%]/u.test(authority) || /[\s\\]/u.test(value) ||
+    /%(?![\da-f]{2})/i.test(value) ||
+    Array.from(value).some((character) => character < " " || character === "\x7f")) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password &&
+      url.href.length <= MAX_TRACKING_URL_LENGTH ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 export function validateOrderId(id: string): void {
   if (typeof id !== "string" || id.length !== 25 || !/^c[a-z0-9]{24}$/.test(id)) {

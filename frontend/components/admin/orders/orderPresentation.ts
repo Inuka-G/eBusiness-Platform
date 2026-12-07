@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { formatLKR } from "@/lib/utils/currency";
 import type { DeliveryMethod, OrderStatus } from "@/types/order";
+export { safeTrackingHref } from "@/types/order";
 
 export const QUEUE_STATUSES = [
   "PENDING_REVIEW", "CONFIRMED", "IN_PREPARATION", "READY_FOR_DELIVERY",
@@ -41,21 +42,6 @@ const dateTime = new Intl.DateTimeFormat("en-LK", {
 export function formatOrderDate(value: string | null, fallback: string, includeTime = false) {
   const timestamp = value ? Date.parse(value) : NaN;
   return Number.isFinite(timestamp) ? (includeTime ? dateTime : date).format(timestamp) : fallback;
-}
-
-export function safeTrackingHref(value: string | null): string | null {
-  const authority = value && /^https:\/\/([^/?#]+)/i.exec(value)?.[1];
-  if (!value || value.length > 2048 ||
-    !authority || /[@%]/u.test(authority) || /[\s\\]/u.test(value) ||
-    /%(?![\da-f]{2})/i.test(value) ||
-    Array.from(value).some((character) => character < " " || character === "\x7f")) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password &&
-      url.href.length <= 2048 ? url.href : null;
-  } catch {
-    return null;
-  }
 }
 
 export function orderReadError(error: unknown, resource: "queue" | "details") {

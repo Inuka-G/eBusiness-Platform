@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { OrderDetails } from "@/types/order";
 import { OrderStatusBadge, ReadError } from "./OrderQueue";
+import { OrderActions, type OrderAction } from "./OrderActions";
 import { PickMeTrackingForm } from "./PickMeTrackingForm";
 import {
   deliveryLabels,
@@ -28,48 +29,22 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function OrderActions({ order, deliveryView, pickupApproved }: {
-  order: OrderDetails; deliveryView: boolean; pickupApproved: boolean;
-}) {
-  const individual: Partial<Record<OrderDetails["status"], string>> = {
-    CONFIRMED: "Start Preparation",
-    IN_PREPARATION: "Mark Ready",
-    READY_FOR_DELIVERY: order.deliveryMethod === "PICKUP" ? "Complete Pickup" : "Dispatch Order",
-    OUT_FOR_DELIVERY: "Mark Delivered",
-  };
-  const action = individual[order.status];
-  const cancellable = order.status === "CONFIRMED" || order.status === "IN_PREPARATION" ||
-    order.status === "READY_FOR_DELIVERY";
-  const deliveryAction = order.status === "READY_FOR_DELIVERY" &&
-    (order.deliveryMethod !== "PICKUP" || pickupApproved) ? action
-    : order.status === "OUT_FOR_DELIVERY" && order.deliveryMethod !== "PICKUP" ? action : undefined;
-  const actions = deliveryView ? (deliveryAction ? [deliveryAction] : [])
-    : order.status === "PENDING_REVIEW" ? ["Confirm Order", "Reject Order"]
-    : action ? [action, ...(cancellable ? ["Cancel Order"] : [])] : [];
-  return (
-    <Section title={deliveryView ? "Delivery actions" : "Order actions"}>
-      {actions.length > 0 ? (
-        <>
-          <p id="order-actions-note" className="text-sm text-on-surface-variant">Order actions are disabled in this read-only view.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {actions.map((text, index) => (
-              <button key={text} type="button" disabled aria-describedby="order-actions-note"
-                className={`min-h-11 rounded-full px-4 py-2.5 text-sm font-bold opacity-60 ${
-                  index === 0 ? "bg-primary text-white" : "border border-outline-variant bg-surface-container-lowest text-error"
-                }`}>
-                {text}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : <p className="text-sm text-on-surface-variant">No actions are available for this order.</p>}
-    </Section>
-  );
-}
+type InspectionInteractions = {
+  demoMode: boolean;
+  busy: boolean;
+  trackingDraft?: string;
+  onTrackingChange: (value: string) => void;
+  onTrackingSave: (url: string) => void;
+  onAction: (action: OrderAction) => void;
+};
 
-function InspectionDetails({ order, deliveryView, pickupApproved }: {
-  order: OrderDetails; deliveryView: boolean; pickupApproved: boolean;
+function InspectionDetails({ order, deliveryView, interactions }: {
+  order: OrderDetails; deliveryView: boolean; interactions: InspectionInteractions;
 }) {
+  const showTrackingForm = order.deliveryMethod === "PICKME_FLASH" &&
+    (deliveryView || order.status === "READY_FOR_DELIVERY" || order.status === "OUT_FOR_DELIVERY");
+  const actions = <OrderActions order={order} deliveryView={deliveryView} demoMode={interactions.demoMode}
+    busy={interactions.busy} onAction={interactions.onAction} />;
   const trackingHref = safeTrackingHref(order.pickMeTrackingUrl);
   const amounts = [
     ["Subtotal", order.subtotal], ["Discount", order.discountAmount],
@@ -98,7 +73,7 @@ function InspectionDetails({ order, deliveryView, pickupApproved }: {
           <Field label="Scheduled date">{formatOrderDate(order.deliveryDate, "Not scheduled")}</Field>
           <Field label="Delivery address">{order.deliveryAddress || "Not provided"}</Field>
           <Field label="Delivery notes">{order.deliveryNotes || "No notes"}</Field>
-          {!deliveryView && order.deliveryMethod === "PICKME_FLASH" && (
+          {!showTrackingForm && order.deliveryMethod === "PICKME_FLASH" && (
             <Field label="PickMe Flash tracking">
               {trackingHref ? (
                 <a href={trackingHref} target="_blank" rel="noopener noreferrer"
@@ -121,10 +96,11 @@ function InspectionDetails({ order, deliveryView, pickupApproved }: {
         <OrderStatusBadge status={order.status} />
       </div>
       {deliveryView ? <>{delivery}{customer}</> : <>{customer}{delivery}</>}
-      {deliveryView && order.deliveryMethod === "PICKME_FLASH" && (
-        <PickMeTrackingForm key={JSON.stringify([order.id, order.pickMeTrackingUrl])} order={order} />
+      {showTrackingForm && (
+        <PickMeTrackingForm order={order} draft={interactions.trackingDraft} demoMode={interactions.demoMode}
+          busy={interactions.busy} onChange={interactions.onTrackingChange} onSave={interactions.onTrackingSave} />
       )}
-      {deliveryView && <OrderActions order={order} deliveryView pickupApproved={pickupApproved} />}
+      {deliveryView && actions}
       <Section title="Order items">
         {order.items.length ? (
           <ul className="divide-y divide-outline-variant/35">
@@ -187,19 +163,19 @@ function InspectionDetails({ order, deliveryView, pickupApproved }: {
           </dl>
         )}
       </Section>
-      {!deliveryView && <OrderActions order={order} deliveryView={false} pickupApproved={false} />}
+      {!deliveryView && actions}
     </>
   );
 }
 
-export function OrderInspection({ selectedId, order, error, onBack, onRetry, deliveryView = false, pickupApproved = false }: {
+export function OrderInspection({ selectedId, order, error, onBack, onRetry, deliveryView = false, interactions }: {
   selectedId: string | null;
   order?: OrderDetails;
   error?: string;
   onBack: () => void;
   onRetry: () => void;
   deliveryView?: boolean;
-  pickupApproved?: boolean;
+  interactions: InspectionInteractions;
 }) {
   return (
     <section aria-labelledby="order-inspection-heading" className="min-w-0 space-y-4 rounded-xl border border-outline-variant/40 bg-surface-container-low p-4 sm:p-5">
@@ -211,7 +187,7 @@ export function OrderInspection({ selectedId, order, error, onBack, onRetry, del
       {!selectedId ? <p className="text-sm text-on-surface-variant">Select an order to view its details.</p>
         : error ? <ReadError message={error} onRetry={onRetry} />
           : !order ? <p role="status" className="text-sm text-on-surface-variant">Loading order details…</p>
-            : <InspectionDetails order={order} deliveryView={deliveryView} pickupApproved={pickupApproved} />}
+            : <InspectionDetails order={order} deliveryView={deliveryView} interactions={interactions} />}
     </section>
   );
 }

@@ -1,10 +1,15 @@
 "use client";
 
+import { useState } from "react";
+import { OrderActionDialog } from "./OrderActionDialog";
+import { availableOrderActions, makeOrderActionRequest, type OrderAction } from "./OrderActions";
 import { OrderInspection } from "@/components/admin/orders/OrderInspection";
 import { OrderQueue } from "@/components/admin/orders/OrderQueue";
 import { OrderStatusTabs } from "@/components/admin/orders/OrderStatusTabs";
 import { useOrders } from "@/hooks/useOrders";
-import { isOrderMockMode } from "@/lib/api/orders";
+import { useOrderMutations } from "@/hooks/useOrderMutations";
+import { isOrderMockMode, orderData } from "@/lib/api/orders";
+import type { OrderDetails } from "@/types/order";
 import { DELIVERY_STATUSES, QUEUE_STATUSES } from "./orderPresentation";
 
 const deliveryTabLabels = { READY_FOR_DELIVERY: "Ready for Dispatch" };
@@ -12,6 +17,32 @@ const deliveryTabLabels = { READY_FOR_DELIVERY: "Ready for Dispatch" };
 export function OrderWorkspace({ deliveryView = false }: { deliveryView?: boolean }) {
   const categories = deliveryView ? DELIVERY_STATUSES : QUEUE_STATUSES;
   const orders = useOrders(undefined, categories);
+  const [intent, setIntent] = useState<{ order: OrderDetails; action: OrderAction }>();
+  const [draft, setDraft] = useState<{ id: string; value: string }>();
+  const current = orders.details?.value;
+  const mutations = useOrderMutations((missingId) => {
+    if (missingId) orders.selectOrder((id) => id === missingId ? null : id);
+    orders.refreshOrders();
+  });
+  const dialogOrder = intent && current?.id === intent.order.id ? current : undefined;
+  const dialogAction = dialogOrder && availableOrderActions(dialogOrder, deliveryView, isOrderMockMode)
+    .find((action) => action.label === intent?.action.label && !action.disabledReason);
+  const feedback = mutations.feedback;
+  const dialogError = feedback?.kind === "error" && feedback.orderId === intent?.order.id ? feedback.message : undefined;
+
+  async function confirmAction(reason: string) {
+    if (!dialogOrder || !dialogAction) return;
+    const request = makeOrderActionRequest(dialogAction, dialogOrder.status, reason);
+    const result = await mutations.run(dialogOrder, () => orderData.updateOrderStatus(dialogOrder.id, request), dialogAction.success);
+    if (result === "success" || result === "missing") setIntent(undefined);
+  }
+
+  async function saveTracking(url: string) {
+    if (!current) return;
+    const message = url === current.pickMeTrackingUrl ? "Tracking link is unchanged." : "Tracking link saved.";
+    const result = await mutations.run(current, () => orderData.updateTracking(current.id, { url }), message);
+    if (result === "success") setDraft((value) => value?.id === current.id ? undefined : value);
+  }
 
   function focusHeading(id: string) {
     requestAnimationFrame(() => document.getElementById(id)?.focus());
@@ -57,6 +88,12 @@ export function OrderWorkspace({ deliveryView = false }: { deliveryView?: boolea
         </div>
         {isOrderMockMode && <span className="rounded-full bg-secondary-container px-3 py-1 text-xs font-bold text-secondary">Demo Mode</span>}
       </header>
+      {feedback && !dialogError && (
+        <p role={feedback.kind === "error" ? "alert" : "status"}
+          className={feedback.kind === "error" ? "rounded-lg bg-error-container p-3 text-sm text-error" : "rounded-lg bg-secondary-container p-3 text-sm text-secondary"}>
+          {feedback.orderNumber} · {feedback.message}
+        </p>
+      )}
       {!deliveryView && filters}
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className={orders.selectedId ? "hidden min-w-0 md:block" : "min-w-0"}>
@@ -74,13 +111,29 @@ export function OrderWorkspace({ deliveryView = false }: { deliveryView?: boolea
         </div>
         <div className={orders.selectedId ? "min-w-0" : "hidden min-w-0 md:block"}>
           <OrderInspection selectedId={orders.selectedId} order={orders.details?.value} error={orders.details?.error}
-            deliveryView={deliveryView} pickupApproved={deliveryView && isOrderMockMode}
+            deliveryView={deliveryView} interactions={{
+              demoMode: isOrderMockMode,
+              busy: mutations.busy,
+              trackingDraft: draft?.id === current?.id ? draft?.value : undefined,
+              onTrackingChange: (value) => { if (current) setDraft({ id: current.id, value }); },
+              onTrackingSave: saveTracking,
+              onAction: (action) => {
+                if (!current || !isOrderMockMode || mutations.busy) return;
+                mutations.clearFeedback();
+                setIntent({ order: current, action });
+              },
+            }}
             onBack={() => {
               orders.selectOrder(null);
               focusHeading("order-queue-heading");
             }} onRetry={orders.retryDetails} />
         </div>
       </div>
+      {intent && (
+        <OrderActionDialog order={dialogOrder ?? intent.order} action={intent.action} busy={mutations.busy}
+          blocked={!dialogAction} error={dialogError ?? (dialogOrder && !dialogAction ? "This action is no longer available for the current order." : undefined)}
+          onClose={() => setIntent(undefined)} onConfirm={confirmAction} />
+      )}
     </main>
   );
 }
