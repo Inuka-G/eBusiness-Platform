@@ -49,9 +49,9 @@ export function OrderWorkspace({ deliveryView = false }: { deliveryView?: boolea
   }
 
   const filters = (
-      <div className={deliveryView ? "mb-5 space-y-4" : "space-y-4"}>
+      <div className="space-y-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-full min-w-0 sm:max-w-md">
+          <div className="w-full min-w-0 sm:min-w-56 sm:flex-1 sm:max-w-md">
             <label htmlFor="order-search" className="mb-1 block text-sm font-bold text-on-surface-variant">Search orders</label>
             <div className="relative">
               <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xl text-on-surface-variant">search</span>
@@ -94,10 +94,9 @@ export function OrderWorkspace({ deliveryView = false }: { deliveryView?: boolea
           {feedback.orderNumber} · {feedback.message}
         </p>
       )}
-      {!deliveryView && filters}
+      <div className={orders.selectedId ? "hidden min-w-0 md:block" : "min-w-0"}>{filters}</div>
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className={orders.selectedId ? "hidden min-w-0 md:block" : "min-w-0"}>
-          {deliveryView && filters}
           <OrderQueue data={orders.queue?.value} error={orders.queue?.error}
             searching={Boolean(orders.search.trim())} selectedId={orders.selectedId}
             emptyMessage={deliveryView
@@ -107,7 +106,10 @@ export function OrderWorkspace({ deliveryView = false }: { deliveryView?: boolea
               orders.selectOrder(id);
               focusHeading("order-inspection-heading");
             }}
-            onPage={orders.changePage} onRetry={orders.refreshOrders} />
+            onPage={(page) => {
+              orders.changePage(page);
+              focusHeading("order-queue-heading");
+            }} onRetry={orders.refreshOrders} />
         </div>
         <div className={orders.selectedId ? "min-w-0" : "hidden min-w-0 md:block"}>
           <OrderInspection selectedId={orders.selectedId} order={orders.details?.value} error={orders.details?.error}
@@ -125,7 +127,10 @@ export function OrderWorkspace({ deliveryView = false }: { deliveryView?: boolea
             }}
             onBack={() => {
               orders.selectOrder(null);
-              focusHeading("order-queue-heading");
+              requestAnimationFrame(() => {
+                const card = document.getElementById(`order-card-${orders.selectedId}`);
+                (card ?? document.getElementById("order-queue-heading"))?.focus();
+              });
             }} onRetry={orders.retryDetails} />
         </div>
       </div>

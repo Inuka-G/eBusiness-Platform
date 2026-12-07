@@ -14,6 +14,7 @@ export function OrderActionDialog({ order, action, busy, blocked, error, onClose
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const firstControl = useRef<HTMLButtonElement>(null);
+  const reasonInput = useRef<HTMLTextAreaElement>(null);
   const [reason, setReason] = useState("");
   const [validation, setValidation] = useState("");
   const reasonRequired = action.action === "reject" || action.action === "cancel";
@@ -42,7 +43,7 @@ export function OrderActionDialog({ order, action, busy, blocked, error, onClose
       <p id="order-action-description" className="mt-2 text-sm text-on-surface-variant">
         {reasonRequired ? "This will move the demo order to Cancelled." : "Apply this change to the demo order?"}
       </p>
-      <dl className="my-4 grid grid-cols-2 gap-3 rounded-lg bg-surface-container-low p-3 text-sm">
+      <dl className="my-4 grid grid-cols-2 gap-3 wrap-anywhere rounded-lg bg-surface-container-low p-3 text-sm">
         <div><dt className="font-bold">Order</dt><dd className="break-all font-admin-mono">{order.orderNumber}</dd></div>
         <div><dt className="font-bold">Customer</dt><dd className="break-words">{order.customer.name}</dd></div>
         <div><dt className="font-bold">Current status</dt><dd>{statusLabels[order.status]}</dd></div>
@@ -57,6 +58,7 @@ export function OrderActionDialog({ order, action, busy, blocked, error, onClose
           if (reasonRequired) value = parseOrderReason(reason);
         } catch (issue) {
           setValidation(issue instanceof Error ? issue.message : "Enter a valid reason.");
+          reasonInput.current?.focus();
           return;
         }
         onConfirm(value);
@@ -66,7 +68,7 @@ export function OrderActionDialog({ order, action, busy, blocked, error, onClose
             <label htmlFor="order-action-reason" className="block text-sm font-bold">
               {action.action === "reject" ? "Rejection reason" : "Cancellation reason"}
             </label>
-            <textarea id="order-action-reason" required maxLength={MAX_ORDER_REASON_LENGTH} rows={3}
+            <textarea ref={reasonInput} id="order-action-reason" required maxLength={MAX_ORDER_REASON_LENGTH} rows={3}
               value={reason} onChange={(event) => { setReason(event.target.value); setValidation(""); }}
               aria-invalid={Boolean(validation)} aria-describedby={validation ? "order-reason-count order-action-validation" : "order-reason-count"}
               className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest p-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" />
@@ -77,7 +79,7 @@ export function OrderActionDialog({ order, action, busy, blocked, error, onClose
         {error && <p role="alert" className="mt-3 rounded-lg bg-error-container p-3 text-sm text-error">{error}</p>}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button ref={firstControl} type="button" disabled={busy} onClick={onClose}
-            className="min-h-11 rounded-lg border border-outline-variant px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60">Back</button>
+            className="min-h-11 rounded-lg border border-outline-variant px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60">Close</button>
           <button type="submit" disabled={busy || blocked}
             className="min-h-11 rounded-lg bg-primary px-4 text-sm font-bold text-white enabled:hover:bg-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">
             {busy ? "Applying…" : action.action === "reject" ? "Confirm rejection" : action.action === "cancel" ? "Confirm cancellation" : action.label}

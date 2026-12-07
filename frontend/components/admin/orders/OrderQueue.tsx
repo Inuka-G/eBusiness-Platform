@@ -49,6 +49,7 @@ export function OrderQueue({ data, error, searching, selectedId, onSelect, onPag
                   <li key={order.id}>
                     <button
                       type="button"
+                      id={`order-card-${order.id}`}
                       aria-pressed={selected}
                       onClick={() => onSelect(order.id)}
                       className={`w-full rounded-xl border bg-surface-container-lowest p-4 text-left shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:p-5 ${
@@ -60,8 +61,8 @@ export function OrderQueue({ data, error, searching, selectedId, onSelect, onPag
                         <OrderStatusBadge status={order.status} />
                       </span>
                       <span className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        <span className="break-words text-sm font-bold text-on-surface">{order.customer.name}</span>
-                        <span className="font-admin-mono text-sm text-primary">{formatOrderMoney(order.totalAmount)}</span>
+                        <span className="min-w-0 wrap-anywhere text-sm font-bold text-on-surface">{order.customer.name}</span>
+                        <span className="min-w-0 wrap-anywhere font-admin-mono text-sm text-primary">{formatOrderMoney(order.totalAmount)}</span>
                       </span>
                       <span className="mt-2 block text-xs text-on-surface-variant">{deliveryLabels[order.deliveryMethod]} · Requested {formatOrderDate(order.requestedDate, "not provided")}</span>
                       {order.deliveryDate && <span className="mt-1 block text-xs text-on-surface-variant">Scheduled {formatOrderDate(order.deliveryDate, "not scheduled")}</span>}

@@ -24,7 +24,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs font-bold text-on-surface-variant">{label}</dt>
-      <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-on-surface">{children}</dd>
+      <dd className="mt-1 wrap-anywhere whitespace-pre-wrap text-sm text-on-surface">{children}</dd>
     </div>
   );
 }
@@ -106,12 +106,12 @@ function InspectionDetails({ order, deliveryView, interactions }: {
           <ul className="divide-y divide-outline-variant/35">
             {order.items.map((item) => (
               <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-                <div className="min-w-0">
+                <div className="min-w-0 wrap-anywhere">
                   <p className="break-words font-bold text-on-surface">{item.quantity} × {item.itemName}</p>
                   <p className="text-xs text-on-surface-variant">{formatOrderMoney(item.unitPrice)} each</p>
                   {item.notes && <p className="break-words text-xs text-on-surface-variant">{item.notes}</p>}
                 </div>
-                <span className="font-admin-mono text-on-surface">{formatOrderMoney(item.subtotal)}</span>
+                <span className="min-w-0 wrap-anywhere font-admin-mono text-on-surface">{formatOrderMoney(item.subtotal)}</span>
               </li>
             ))}
           </ul>
@@ -119,7 +119,7 @@ function InspectionDetails({ order, deliveryView, interactions }: {
         <dl aria-label="Pricing summary" className="mt-3 space-y-2 border-t border-outline-variant/40 pt-3 text-sm">
           {amounts.map(([label, value]) => (
             <div key={label} className={`flex flex-wrap justify-between gap-2 ${label === "Total" ? "font-bold text-primary" : "text-on-surface"}`}>
-              <dt>{label}</dt><dd className="font-admin-mono">{formatOrderMoney(value)}</dd>
+              <dt>{label}</dt><dd className="min-w-0 wrap-anywhere font-admin-mono">{formatOrderMoney(value)}</dd>
             </div>
           ))}
         </dl>
@@ -133,7 +133,7 @@ function InspectionDetails({ order, deliveryView, interactions }: {
                   <p className="font-bold text-on-surface">{labelValue(payment.method)} · {labelValue(payment.status)}</p>
                   <p className="text-xs text-on-surface-variant">{formatOrderDate(payment.paidAt, "No payment date", true)}</p>
                 </div>
-                <span className="font-admin-mono text-on-surface">{formatOrderMoney(payment.amount)}</span>
+                <span className="min-w-0 wrap-anywhere font-admin-mono text-on-surface">{formatOrderMoney(payment.amount)}</span>
               </li>
             ))}
           </ul>
