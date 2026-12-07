@@ -1,5 +1,7 @@
-import { OrderStatus, OrderType, Prisma } from "@prisma/client";
+import { randomUUID } from "node:crypto";
+import { OrderStatus, OrderType, Prisma, type DeliveryMethod, type PaymentMethod } from "@prisma/client";
 import prisma from "../config/database.js";
+import type { AuthenticatedUser } from "../types/express.js";
 
 export class InvalidOrderRequest extends Error {}
 
@@ -184,3 +186,174 @@ export async function getOrderDetails(id: unknown, db: Pick<typeof prisma, "orde
     })),
   };
 }
+const DELIVERY_FEES: Record<string, number> = {
+  Dalugama: 250,
+  Kelaniya: 250,
+  Kiribathgoda: 300,
+  Makola: 350,
+  Kadawatha: 400,
+};
+
+export interface CreateStandardOrderInput {
+  items: { productId: string; quantity: number }[];
+  deliveryArea: keyof typeof DELIVERY_FEES;
+  deliveryAddress: string;
+  deliveryPhone: string;
+  deliveryDate: string;
+  deliveryMethod: DeliveryMethod;
+  deliveryNotes?: string;
+  paymentMethod: Extract<PaymentMethod, "ONLINE" | "BANK_TRANSFER" | "CASH">;
+}
+
+export class OrderServiceError extends Error {
+  readonly statusCode: number;
+
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = "OrderServiceError";
+    this.statusCode = statusCode;
+  }
+}
+
+const toCents = (amount: number): number => Math.round(amount * 100);
+
+export const createStandardOrder = async (
+  customer: AuthenticatedUser,
+  input: CreateStandardOrderInput,
+) => {
+  if (!input.items.length || input.items.length > 30) {
+    throw new OrderServiceError(400, "Add between 1 and 30 products to your order.");
+  }
+  if (new Set(input.items.map((item) => item.productId)).size !== input.items.length) {
+    throw new OrderServiceError(400, "Each product can only appear once in the order.");
+  }
+  if (!Object.hasOwn(DELIVERY_FEES, input.deliveryArea)) {
+    throw new OrderServiceError(400, "Choose a supported delivery area.");
+  }
+  if (!input.deliveryAddress.trim()) {
+    throw new OrderServiceError(400, "Delivery address is required.");
+  }
+  if (!input.deliveryDate || Number.isNaN(Date.parse(input.deliveryDate))) {
+    throw new OrderServiceError(400, "Choose a valid delivery date.");
+  }
+  if (!customer.phone || customer.phone !== input.deliveryPhone) {
+    throw new OrderServiceError(400, "Verify the mobile number used for this order.");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const products = await tx.product.findMany({
+      where: { id: { in: input.items.map((item) => item.productId) } },
+      select: {
+        id: true,
+        name: true,
+        sellingPrice: true,
+        estimatedCost: true,
+        isAvailable: true,
+      },
+    });
+    const productsById = new Map(products.map((product) => [product.id, product]));
+
+    for (const item of input.items) {
+      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 50) {
+        throw new OrderServiceError(400, "Product quantities must be between 1 and 50.");
+      }
+      const product = productsById.get(item.productId);
+      if (!product) throw new OrderServiceError(404, "A selected product no longer exists.");
+      if (!product.isAvailable) {
+        throw new OrderServiceError(409, `${product.name} is currently unavailable.`);
+      }
+    }
+
+    const orderItems = input.items.map((item) => {
+      const product = productsById.get(item.productId)!;
+      const unitPrice = Number(product.sellingPrice);
+      const estimatedUnitCost = Number(product.estimatedCost);
+      const subtotal = (toCents(unitPrice) * item.quantity) / 100;
+      return {
+        productId: product.id,
+        itemName: product.name,
+        quantity: item.quantity,
+        unitPrice,
+        estimatedUnitCost,
+        subtotal,
+      };
+    });
+
+    const subtotalCents = orderItems.reduce(
+      (sum, item) => sum + toCents(item.subtotal),
+      0,
+    );
+    const costCents = orderItems.reduce(
+      (sum, item) => sum + toCents(item.estimatedUnitCost) * item.quantity,
+      0,
+    );
+    const deliveryFee = input.deliveryMethod === "PICKUP"
+      ? 0
+      : DELIVERY_FEES[input.deliveryArea];
+    const totalAmount = (subtotalCents + toCents(deliveryFee)) / 100;
+    const orderNumber = `ORD-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
+    const deliveryNotes = [
+      `Area: ${input.deliveryArea}`,
+      input.deliveryNotes?.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const order = await tx.order.create({
+      data: {
+        orderNumber,
+        customerId: customer.id,
+        orderType: "STANDARD",
+        status: "PENDING_REVIEW",
+        deliveryMethod: input.deliveryMethod,
+        deliveryAddress: input.deliveryAddress.trim(),
+        deliveryPhone: input.deliveryPhone,
+        deliveryDate: new Date(input.deliveryDate),
+        requestedDate: new Date(input.deliveryDate),
+        deliveryFee,
+        deliveryNotes,
+        subtotal: subtotalCents / 100,
+        discountAmount: 0,
+        totalAmount,
+        estimatedCost: costCents / 100,
+        estimatedProfit: (subtotalCents - costCents) / 100,
+        customerNotes: input.deliveryNotes?.trim() || null,
+        items: { create: orderItems },
+        statusHistory: {
+          create: {
+            status: "PENDING_REVIEW",
+            note: "Customer submitted a standard order for owner review.",
+            changedById: customer.id,
+          },
+        },
+        payments: {
+          create: {
+            provider: input.paymentMethod === "ONLINE" ? "PAYHERE" : "MANUAL",
+            method: input.paymentMethod,
+            status: "PENDING",
+            amount: totalAmount,
+            currency: "LKR",
+            notes: "Payment preference recorded; order awaits owner review.",
+          },
+        },
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        subtotal: true,
+        deliveryFee: true,
+        totalAmount: true,
+        createdAt: true,
+      },
+    });
+
+    return {
+      ...order,
+      subtotal: Number(order.subtotal),
+      deliveryFee: Number(order.deliveryFee),
+      totalAmount: Number(order.totalAmount),
+      paymentMethod: input.paymentMethod,
+    };
+  });
+};
