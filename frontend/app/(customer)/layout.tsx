@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Cormorant_Garamond, PT_Sans, PT_Mono } from "next/font/google";
+import { CartProvider } from "@/components/cart/CartProvider";
+import CartLink from "@/components/cart/CartLink";
 
 const cormorant = Cormorant_Garamond({
   variable: "--font-cormorant",
@@ -25,9 +27,10 @@ export default function CustomerLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className={`${cormorant.variable} ${ptSans.variable} ${ptMono.variable} admin-theme flex min-h-screen flex-col bg-surface text-on-surface`}
-    >
+    <CartProvider>
+      <div
+        className={`${cormorant.variable} ${ptSans.variable} ${ptMono.variable} admin-theme flex min-h-screen flex-col bg-surface text-on-surface`}
+      >
       <header className="border-b border-outline-variant/50 bg-surface-container-lowest/90 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-3">
@@ -48,11 +51,12 @@ export default function CustomerLayout({
 
           <nav className="flex items-center gap-4 text-sm font-bold text-on-surface-variant">
             <Link
-              href="/checkout"
+              href="/products"
               className="rounded-md px-3 py-1.5 transition-colors hover:bg-surface-container hover:text-on-surface"
             >
-              Checkout
+              Menu
             </Link>
+            <CartLink />
             <Link
               href="/login"
               className="rounded-md border border-outline-variant bg-surface-container-low px-3 py-1.5 text-on-surface transition-colors hover:bg-surface-container"
@@ -71,6 +75,7 @@ export default function CustomerLayout({
         Hasi&apos;s Home Made &bull; Freshly prepared homemade cakes &amp; treats
         &bull; Secured with PayHere
       </footer>
-    </div>
+      </div>
+    </CartProvider>
   );
 }
