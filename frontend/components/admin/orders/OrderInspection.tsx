@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { OrderDetails } from "@/types/order";
 import { OrderStatusBadge, ReadError } from "./OrderQueue";
+import { PickMeTrackingForm } from "./PickMeTrackingForm";
 import {
   deliveryLabels,
   formatOrderDate,
@@ -27,7 +28,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function OrderActions({ order }: { order: OrderDetails }) {
+function OrderActions({ order, deliveryView, pickupApproved }: {
+  order: OrderDetails; deliveryView: boolean; pickupApproved: boolean;
+}) {
   const individual: Partial<Record<OrderDetails["status"], string>> = {
     CONFIRMED: "Start Preparation",
     IN_PREPARATION: "Mark Ready",
@@ -37,10 +40,14 @@ function OrderActions({ order }: { order: OrderDetails }) {
   const action = individual[order.status];
   const cancellable = order.status === "CONFIRMED" || order.status === "IN_PREPARATION" ||
     order.status === "READY_FOR_DELIVERY";
-  const actions = order.status === "PENDING_REVIEW" ? ["Confirm Order", "Reject Order"]
+  const deliveryAction = order.status === "READY_FOR_DELIVERY" &&
+    (order.deliveryMethod !== "PICKUP" || pickupApproved) ? action
+    : order.status === "OUT_FOR_DELIVERY" && order.deliveryMethod !== "PICKUP" ? action : undefined;
+  const actions = deliveryView ? (deliveryAction ? [deliveryAction] : [])
+    : order.status === "PENDING_REVIEW" ? ["Confirm Order", "Reject Order"]
     : action ? [action, ...(cancellable ? ["Cancel Order"] : [])] : [];
   return (
-    <Section title="Order actions">
+    <Section title={deliveryView ? "Delivery actions" : "Order actions"}>
       {actions.length > 0 ? (
         <>
           <p id="order-actions-note" className="text-sm text-on-surface-variant">Order actions are disabled in this read-only view.</p>
@@ -60,7 +67,9 @@ function OrderActions({ order }: { order: OrderDetails }) {
   );
 }
 
-function InspectionDetails({ order }: { order: OrderDetails }) {
+function InspectionDetails({ order, deliveryView, pickupApproved }: {
+  order: OrderDetails; deliveryView: boolean; pickupApproved: boolean;
+}) {
   const trackingHref = safeTrackingHref(order.pickMeTrackingUrl);
   const amounts = [
     ["Subtotal", order.subtotal], ["Discount", order.discountAmount],
@@ -71,15 +80,7 @@ function InspectionDetails({ order }: { order: OrderDetails }) {
     ["Delivered", order.deliveredAt], ["Cancelled", order.cancelledAt],
   ].filter(([, at]) => at !== null);
 
-  return (
-    <>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="break-all font-admin-mono text-sm text-primary">{order.orderNumber}</p>
-          <p className="mt-1 text-sm text-on-surface-variant">{labelValue(order.orderType)} order · Created {formatOrderDate(order.createdAt, "Not provided", true)}</p>
-        </div>
-        <OrderStatusBadge status={order.status} />
-      </div>
+  const customer = (
       <Section title="Customer information">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Customer">{order.customer.name}</Field>
@@ -87,6 +88,8 @@ function InspectionDetails({ order }: { order: OrderDetails }) {
           <Field label="Phone">{order.customer.phone || "Not provided"}</Field>
         </dl>
       </Section>
+  );
+  const delivery = (
       <Section title="Delivery information">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Delivery method">{deliveryLabels[order.deliveryMethod]}</Field>
@@ -95,7 +98,7 @@ function InspectionDetails({ order }: { order: OrderDetails }) {
           <Field label="Scheduled date">{formatOrderDate(order.deliveryDate, "Not scheduled")}</Field>
           <Field label="Delivery address">{order.deliveryAddress || "Not provided"}</Field>
           <Field label="Delivery notes">{order.deliveryNotes || "No notes"}</Field>
-          {order.deliveryMethod === "PICKME_FLASH" && (
+          {!deliveryView && order.deliveryMethod === "PICKME_FLASH" && (
             <Field label="PickMe Flash tracking">
               {trackingHref ? (
                 <a href={trackingHref} target="_blank" rel="noopener noreferrer"
@@ -107,6 +110,21 @@ function InspectionDetails({ order }: { order: OrderDetails }) {
           )}
         </dl>
       </Section>
+  );
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="break-all font-admin-mono text-sm text-primary">{order.orderNumber}</p>
+          <p className="mt-1 text-sm text-on-surface-variant">{labelValue(order.orderType)} order · Created {formatOrderDate(order.createdAt, "Not provided", true)}</p>
+        </div>
+        <OrderStatusBadge status={order.status} />
+      </div>
+      {deliveryView ? <>{delivery}{customer}</> : <>{customer}{delivery}</>}
+      {deliveryView && order.deliveryMethod === "PICKME_FLASH" && (
+        <PickMeTrackingForm key={JSON.stringify([order.id, order.pickMeTrackingUrl])} order={order} />
+      )}
+      {deliveryView && <OrderActions order={order} deliveryView pickupApproved={pickupApproved} />}
       <Section title="Order items">
         {order.items.length ? (
           <ul className="divide-y divide-outline-variant/35">
@@ -169,17 +187,19 @@ function InspectionDetails({ order }: { order: OrderDetails }) {
           </dl>
         )}
       </Section>
-      <OrderActions order={order} />
+      {!deliveryView && <OrderActions order={order} deliveryView={false} pickupApproved={false} />}
     </>
   );
 }
 
-export function OrderInspection({ selectedId, order, error, onBack, onRetry }: {
+export function OrderInspection({ selectedId, order, error, onBack, onRetry, deliveryView = false, pickupApproved = false }: {
   selectedId: string | null;
   order?: OrderDetails;
   error?: string;
   onBack: () => void;
   onRetry: () => void;
+  deliveryView?: boolean;
+  pickupApproved?: boolean;
 }) {
   return (
     <section aria-labelledby="order-inspection-heading" className="min-w-0 space-y-4 rounded-xl border border-outline-variant/40 bg-surface-container-low p-4 sm:p-5">
@@ -187,11 +207,11 @@ export function OrderInspection({ selectedId, order, error, onBack, onRetry }: {
         className="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-bold text-primary hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
         <span aria-hidden="true" className="material-symbols-outlined text-xl">arrow_back</span> Back to orders
       </button>}
-      <h2 id="order-inspection-heading" tabIndex={-1} className="font-headline text-2xl font-bold text-on-surface">Order inspection</h2>
+      <h2 id="order-inspection-heading" tabIndex={-1} className="font-headline text-2xl font-bold text-on-surface">{deliveryView ? "Delivery inspection" : "Order inspection"}</h2>
       {!selectedId ? <p className="text-sm text-on-surface-variant">Select an order to view its details.</p>
         : error ? <ReadError message={error} onRetry={onRetry} />
           : !order ? <p role="status" className="text-sm text-on-surface-variant">Loading order details…</p>
-            : <InspectionDetails order={order} />}
+            : <InspectionDetails order={order} deliveryView={deliveryView} pickupApproved={pickupApproved} />}
     </section>
   );
 }

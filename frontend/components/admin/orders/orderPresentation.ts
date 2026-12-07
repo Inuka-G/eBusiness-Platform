@@ -9,6 +9,8 @@ export const QUEUE_STATUSES = [
 
 export type QueueStatus = (typeof QUEUE_STATUSES)[number];
 
+export const DELIVERY_STATUSES = ["READY_FOR_DELIVERY", "OUT_FOR_DELIVERY"] as const;
+
 export const statusLabels: Record<OrderStatus, string> = {
   PENDING_REVIEW: "Pending Review",
   QUOTED: "Quoted",
@@ -44,10 +46,13 @@ export function formatOrderDate(value: string | null, fallback: string, includeT
 export function safeTrackingHref(value: string | null): string | null {
   const authority = value && /^https:\/\/([^/?#]+)/i.exec(value)?.[1];
   if (!value || value.length > 2048 ||
-    !authority || /[@%]/u.test(authority) || /[\s\\]/u.test(value)) return null;
+    !authority || /[@%]/u.test(authority) || /[\s\\]/u.test(value) ||
+    /%(?![\da-f]{2})/i.test(value) ||
+    Array.from(value).some((character) => character < " " || character === "\x7f")) return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+    return url.protocol === "https:" && !url.username && !url.password &&
+      url.href.length <= 2048 ? url.href : null;
   } catch {
     return null;
   }

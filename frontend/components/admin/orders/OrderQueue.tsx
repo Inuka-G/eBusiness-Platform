@@ -20,7 +20,7 @@ export function ReadError({ message, onRetry }: { message: string; onRetry: () =
   );
 }
 
-export function OrderQueue({ data, error, searching, selectedId, onSelect, onPage, onRetry }: {
+export function OrderQueue({ data, error, searching, selectedId, onSelect, onPage, onRetry, emptyMessage }: {
   data?: PaginatedOrders;
   error?: string;
   searching: boolean;
@@ -28,6 +28,7 @@ export function OrderQueue({ data, error, searching, selectedId, onSelect, onPag
   onSelect: (id: string) => void;
   onPage: (page: number) => void;
   onRetry: () => void;
+  emptyMessage?: string;
 }) {
   return (
     <section aria-labelledby="order-queue-heading" className="min-w-0">
@@ -38,7 +39,7 @@ export function OrderQueue({ data, error, searching, selectedId, onSelect, onPag
       {error ? <ReadError message={error} onRetry={onRetry} />
         : !data ? <p role="status" className="rounded-lg border border-outline-variant/40 bg-surface-container-lowest p-5 text-sm text-on-surface-variant">Loading orders…</p>
           : data.items.length === 0 ? <p className="rounded-lg border border-outline-variant/40 bg-surface-container-lowest p-5 text-sm text-on-surface-variant">
-            {searching ? "No orders match your search in this status." : "No standard orders in this status."}
+            {searching ? "No orders match your search in this status." : (emptyMessage ?? "No standard orders in this status.")}
           </p>
             : <ul className="space-y-3">
               {data.items.map((order) => {

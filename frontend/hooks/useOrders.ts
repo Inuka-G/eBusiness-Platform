@@ -10,15 +10,17 @@ import {
 import type { OrderData, OrderDetails, PaginatedOrders } from "@/types/order";
 
 const queuePageSize = 10;
-const initialStatus: QueueStatus = "PENDING_REVIEW";
 type QueueQuery = { status: QueueStatus; page: number; q: string };
 type Refresh = { revision: number; seed: QueueQuery };
 type CountValues = Partial<Record<QueueStatus, number | null>>;
 type ReadResult<T> = { key: string; value: T; error?: never } | { key: string; error: string; value?: never };
 
-export function useOrders(data: OrderData = orderData) {
+export function useOrders(
+  data: OrderData = orderData,
+  statuses: readonly [QueueStatus, ...QueueStatus[]] = QUEUE_STATUSES,
+) {
   const [search, setSearch] = useState("");
-  const [query, setQuery] = useState<QueueQuery>({ status: initialStatus, page: 1, q: "" });
+  const [query, setQuery] = useState<QueueQuery>({ status: statuses[0], page: 1, q: "" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [refresh, setRefresh] = useState<Refresh>({ revision: 0, seed: query });
   const [detailRetry, setDetailRetry] = useState(0);
@@ -70,9 +72,9 @@ export function useOrders(data: OrderData = orderData) {
         revision,
         values: { ...(previous?.revision === revision ? previous.values : {}), [status]: value },
       }));
-    }, reusable);
+    }, reusable, statuses);
     return () => { active = false; };
-  }, [data, refresh]);
+  }, [data, refresh, statuses]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -115,8 +117,9 @@ export async function loadOrderStatusCounts(
   source: Pick<OrderData, "listOrders">,
   record: (status: QueueStatus, value: number | null) => void,
   reusable?: { status: QueueStatus; request: Promise<PaginatedOrders> },
+  statuses: readonly QueueStatus[] = QUEUE_STATUSES,
 ) {
-  await Promise.all(QUEUE_STATUSES.map(async (status) => {
+  await Promise.all(statuses.map(async (status) => {
     let value: number | null = null;
     try {
       const result = await (reusable?.status === status
