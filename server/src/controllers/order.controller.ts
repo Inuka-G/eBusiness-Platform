@@ -124,3 +124,104 @@ export function createOrderTrackingHandler(options: OrderReviewRouteOptions) {
     }
   };
 }
+import type {
+  DeliveryMethod,
+  PaymentMethod,
+} from "@prisma/client";
+import {
+  createStandardOrder,
+  OrderServiceError,
+  type CreateStandardOrderInput,
+} from "../services/order.service.js";
+
+const DELIVERY_METHODS: DeliveryMethod[] = [
+  "PICKME_FLASH",
+  "OWNER_DELIVERY",
+  "PICKUP",
+];
+const PAYMENT_METHODS: PaymentMethod[] = ["ONLINE", "BANK_TRANSFER", "CASH"];
+const DELIVERY_AREAS = [
+  "Dalugama",
+  "Kelaniya",
+  "Kiribathgoda",
+  "Makola",
+  "Kadawatha",
+] as const;
+
+export const submitStandardOrder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  if (!req.user) {
+    res.status(401).json({ success: false, message: "Authentication required" });
+    return;
+  }
+
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const rawItems = Array.isArray(body.items) ? body.items : [];
+  const items = rawItems.map((raw) => {
+    const item = (raw ?? {}) as Record<string, unknown>;
+    return {
+      productId: typeof item.productId === "string" ? item.productId.trim() : "",
+      quantity: typeof item.quantity === "number" ? item.quantity : Number.NaN,
+    };
+  });
+
+  if (
+    typeof body.deliveryArea !== "string" ||
+    !DELIVERY_AREAS.includes(body.deliveryArea as (typeof DELIVERY_AREAS)[number])
+  ) {
+    res.status(400).json({ success: false, message: "Choose a supported delivery area." });
+    return;
+  }
+  if (
+    typeof body.deliveryMethod !== "string" ||
+    !DELIVERY_METHODS.includes(body.deliveryMethod as DeliveryMethod)
+  ) {
+    res.status(400).json({ success: false, message: "Choose a valid delivery method." });
+    return;
+  }
+  if (
+    typeof body.paymentMethod !== "string" ||
+    !PAYMENT_METHODS.includes(body.paymentMethod as PaymentMethod)
+  ) {
+    res.status(400).json({ success: false, message: "Choose a valid payment method." });
+    return;
+  }
+
+  if (
+    typeof body.deliveryAddress !== "string" ||
+    typeof body.deliveryPhone !== "string" ||
+    typeof body.deliveryDate !== "string"
+  ) {
+    res.status(400).json({ success: false, message: "Complete all required delivery details." });
+    return;
+  }
+
+  const input: CreateStandardOrderInput = {
+    items,
+    deliveryArea: body.deliveryArea as CreateStandardOrderInput["deliveryArea"],
+    deliveryAddress: body.deliveryAddress,
+    deliveryPhone: body.deliveryPhone,
+    deliveryDate: body.deliveryDate,
+    deliveryMethod: body.deliveryMethod as DeliveryMethod,
+    deliveryNotes:
+      typeof body.deliveryNotes === "string" ? body.deliveryNotes : undefined,
+    paymentMethod: body.paymentMethod as CreateStandardOrderInput["paymentMethod"],
+  };
+
+  try {
+    const order = await createStandardOrder(req.user, input);
+    res.status(201).json({ success: true, data: order });
+  } catch (error) {
+    if (error instanceof OrderServiceError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
+    console.error("Failed to create standard order:", error);
+    res.status(500).json({
+      success: false,
+      message: "Could not submit your order. Please try again.",
+    });
+  }
+};

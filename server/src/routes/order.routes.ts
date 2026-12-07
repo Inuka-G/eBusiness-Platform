@@ -4,8 +4,11 @@ import {
   createOrderTrackingHandler,
   listOrderRecords,
   orderDetails,
+  submitStandardOrder,
   type OrderReviewRouteOptions,
 } from "../controllers/order.controller.js";
+import { authenticate } from "../middleware/auth.middleware.js";
+import { requireRole } from "../middleware/rbac.middleware.js";
 
 const handleMalformedPath: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (error instanceof URIError) {
@@ -15,14 +18,14 @@ const handleMalformedPath: ErrorRequestHandler = (error: unknown, _req, res, nex
   next(error);
 };
 
-// Mount only after Member 1 supplies verified authentication and active-owner authorization.
+// Owner order routes are mounted after verified authentication and owner authorization are available.
 export function createOrderRouter(
-  authenticate: RequestHandler,
+  ownerAuthenticate: RequestHandler,
   requireOwner: RequestHandler,
   review?: OrderReviewRouteOptions,
 ) {
   const router = Router();
-  router.use(authenticate, requireOwner);
+  router.use(ownerAuthenticate, requireOwner);
   router.get("/", listOrderRecords);
   router.get("/:id", orderDetails);
   if (review) {
@@ -32,3 +35,8 @@ export function createOrderRouter(
   router.use(handleMalformedPath);
   return router;
 }
+
+const customerOrderRouter = Router();
+customerOrderRouter.post("/", authenticate, requireRole("CUSTOMER"), submitStandardOrder);
+
+export default customerOrderRouter;
