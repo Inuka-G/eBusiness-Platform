@@ -1,11 +1,21 @@
 "use client";
 
+import Image from "next/image";
 import { useMemo, useState } from "react";
 import { submitCustomOrder } from "@/lib/api/quotations";
 import type { CustomOrder } from "@/types/quotation";
 
 const fieldClass =
   "mt-1.5 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
+
+const inspirationImages = [
+  { src: "/images/custom-orders/floral-celebration-cake.jpeg", label: "Floral celebration cake" },
+  { src: "/images/custom-orders/chocolate-birthday-cake.jpeg", label: "Chocolate birthday cake" },
+  { src: "/images/custom-orders/graduation-cake.jpeg", label: "Graduation cake" },
+  { src: "/images/custom-orders/red-velvet-cake.jpeg", label: "Red velvet cake" },
+  { src: "/images/custom-orders/rainbow-sandwiches.jpeg", label: "Rainbow sandwiches" },
+  { src: "/images/custom-orders/party-platter.jpeg", label: "Party platter" },
+];
 
 export default function CustomOrderForm({
   onCreated,
@@ -66,12 +76,10 @@ export default function CustomOrderForm({
     <form
       onSubmit={submit}
       onFocusCapture={(event) => {
-        const input = event.target as HTMLInputElement;
-        if (input.type === "number") input.select();
+        if (event.target instanceof HTMLInputElement && event.target.type === "number") event.target.select();
       }}
       onClick={(event) => {
-        const input = event.target as HTMLInputElement;
-        if (input.type === "number") input.select();
+        if (event.target instanceof HTMLInputElement && event.target.type === "number") event.target.select();
       }}
       className="rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-5 shadow-sm sm:p-7"
     >
@@ -100,9 +108,33 @@ export default function CustomOrderForm({
         <label className="sm:col-span-2 text-sm font-bold">Special requirements
           <textarea rows={3} className={fieldClass} value={form.specialRequirements} onChange={(e) => update("specialRequirements", e.target.value)} placeholder="Colours, wording, allergies or dietary notes" />
         </label>
-        <label className="sm:col-span-2 text-sm font-bold">Reference image link (optional)
-          <input type="url" className={fieldClass} value={form.referenceImageUrl} onChange={(e) => update("referenceImageUrl", e.target.value)} placeholder="https://..." />
-          <span className="mt-1 block text-xs font-normal text-on-surface-variant">Paste a shareable image link. File upload is not enabled in the current project storage setup.</span>
+        <fieldset className="sm:col-span-2">
+          <legend className="text-sm font-bold">Choose inspiration from Hasi&apos;s creations (optional)</legend>
+          <p className="mt-1 text-xs text-on-surface-variant">Select an example to help the owner understand the style you like. You can explain your changes in the special requirements.</p>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {inspirationImages.map((image) => {
+              const selected = form.referenceImageUrl === image.src;
+              return (
+                <button
+                  key={image.src}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => update("referenceImageUrl", selected ? "" : image.src)}
+                  className={`group overflow-hidden rounded-xl border-2 text-left transition ${selected ? "border-primary ring-2 ring-primary/20" : "border-transparent bg-surface-container-low hover:border-outline-variant"}`}
+                >
+                  <span className="relative block aspect-[4/3] overflow-hidden bg-surface-container-low">
+                    <Image src={image.src} alt={image.label} fill sizes="(max-width: 640px) 45vw, 190px" className="object-cover transition duration-300 group-hover:scale-105" />
+                    {selected && <span className="absolute right-2 top-2 rounded-full bg-primary px-2 py-1 text-[10px] font-bold text-white">Selected</span>}
+                  </span>
+                  <span className="block px-2.5 py-2 text-xs font-bold">{image.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <label className="sm:col-span-2 text-sm font-bold">Or add your own reference image link (optional)
+          <input type="text" className={fieldClass} value={form.referenceImageUrl} onChange={(e) => update("referenceImageUrl", e.target.value)} placeholder="https://..." />
+          <span className="mt-1 block text-xs font-normal text-on-surface-variant">Paste a public image link, or select one of Hasi&apos;s examples above. File upload is not enabled yet.</span>
         </label>
         <label className="text-sm font-bold">Delivery method
           <select className={fieldClass} value={form.deliveryMethod} onChange={(e) => update("deliveryMethod", e.target.value)}>
