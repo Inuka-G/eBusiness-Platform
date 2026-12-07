@@ -6,10 +6,14 @@ import {
   profitReport,
   popularProducts,
   ingredientCostReport,
-  stockReport
+  stockReport,
 } from "../controllers/finance.controller.js";
+import { authenticate } from "../middleware/auth.middleware.js";
+import { requireRole } from "../middleware/rbac.middleware.js";
 
 const router = Router();
+
+router.use(authenticate, requireRole("OWNER"));
 
 router.get("/dashboard", dashboardStats);
 router.get("/sales", monthlySales);

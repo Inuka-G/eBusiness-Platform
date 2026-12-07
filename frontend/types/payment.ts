@@ -1,0 +1,130 @@
+export type PaymentStatus =
+  | "PENDING"
+  | "PAID"
+  | "PARTIAL"
+  | "FAILED"
+  | "CANCELLED"
+  | "REFUNDED";
+
+export interface PayHereCheckoutPayload {
+  sandbox: boolean;
+  merchant_id: string;
+  return_url: string;
+  cancel_url: string;
+  notify_url: string;
+  order_id: string;
+  items: string;
+  amount: string;
+  currency: string;
+  hash: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  country: string;
+  delivery_address: string;
+  delivery_city: string;
+  delivery_country: string;
+  custom_1: string;
+  custom_2: string;
+}
+
+export interface CreatePaymentSessionRequest {
+  orderId: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  country?: string;
+}
+
+export interface CreatePaymentSessionResponse {
+  paymentId: string;
+  orderId: string;
+  orderNumber: string;
+  paymentPayload: PayHereCheckoutPayload;
+}
+
+export interface PaymentRecordSummary {
+  id: string;
+  orderId: string;
+  provider: string;
+  payherePaymentId: string | null;
+  amount: number;
+  currency: string;
+  method: string;
+  status: PaymentStatus;
+  statusCode: number | null;
+  statusMessage: string | null;
+  referenceNumber: string | null;
+  paidAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CheckoutOrderItem {
+  id: string;
+  productId: string | null;
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export interface OrderPaymentStatusResponse {
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  orderType: string;
+  currency: string;
+  subtotal: number;
+  deliveryFee: number;
+  discountAmount: number;
+  totalAmount: number;
+  deliveryMethod: string;
+  deliveryAddress: string | null;
+  deliveryPhone: string | null;
+  deliveryDate: string | null;
+  customer: {
+    id: string;
+    name: string;
+    email: string | null;
+    phone: string | null;
+    address: string | null;
+  };
+  items: CheckoutOrderItem[];
+  paymentStatus: PaymentStatus;
+  hasPaid: boolean;
+  notifyUrlConfigured?: boolean;
+  payment: PaymentRecordSummary | null;
+}
+
+export interface CustomerCheckoutOrderSummary {
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  orderType: string;
+  totalAmount: number;
+  currency: string;
+  paymentStatus: PaymentStatus;
+  hasPaid: boolean;
+  itemCount: number;
+}
+
+export interface PayHereGlobal {
+  startPayment: (payment: PayHereCheckoutPayload) => void;
+  onCompleted?: (orderId: string) => void;
+  onDismissed?: () => void;
+  onError?: (error: string) => void;
+}
+
+declare global {
+  interface Window {
+    payhere?: PayHereGlobal;
+  }
+}

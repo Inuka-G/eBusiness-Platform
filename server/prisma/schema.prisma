@@ -59,6 +59,7 @@ enum PaymentStatus {
   PAID
   PARTIAL
   FAILED
+  CANCELLED
   REFUNDED
 }
 
@@ -94,10 +95,10 @@ enum DiscountType {
 model User {
   id           String   @id @default(cuid())
   authId       String?  @unique
-  email        String   @unique
+  email        String?  @unique
   passwordHash String?
   name         String
-  phone        String?
+  phone        String?  @unique
   address      String?
   role         UserRole @default(CUSTOMER)
   isActive     Boolean  @default(true)
@@ -330,18 +331,25 @@ model QuotationIngredient {
 }
 
 model Payment {
-  id              String        @id @default(cuid())
-  orderId         String
-  amount          Decimal       @db.Decimal(10, 2)
-  method          PaymentMethod
-  status          PaymentStatus @default(PENDING)
-  referenceNumber String?
-  paidAt          DateTime?
-  notes           String?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id               String        @id @default(cuid())
+  orderId          String
+  provider         String        @default("PAYHERE")
+  payherePaymentId String?       @unique
+  amount           Decimal       @db.Decimal(10, 2)
+  currency         String        @default("LKR")
+  method           PaymentMethod @default(ONLINE)
+  status           PaymentStatus @default(PENDING)
+  statusCode       Int?
+  statusMessage    String?
+  referenceNumber  String?
+  paidAt           DateTime?
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, status])
 }
 
 model Expense {
