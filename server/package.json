@@ -6,9 +6,10 @@
     "dev": "tsx watch src/app.ts",
     "build": "tsc",
     "start": "node dist/src/app.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "tsx --test tests/auth.test.ts tests/costing.test.ts tests/inventory.test.ts tests/orderApi.test.ts tests/orderCancellation.test.ts tests/orderLifecycle.test.ts tests/orderPostgres.test.ts tests/orderReview.test.ts tests/orderTracking.test.ts tests/orderWorkflow.test.ts tests/payment.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
     "prisma:push": "prisma db push",
     "prisma:status": "prisma migrate status",
     "prisma:studio": "prisma studio"
@@ -21,7 +22,8 @@
     "@supabase/server": "^1.10.0",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "firebase": "^13.4.0"
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

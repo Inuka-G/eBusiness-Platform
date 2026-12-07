@@ -2,7 +2,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "@/hooks/useAuth";
 
 const navigation = [
   { label: "Dashboard", href: "/admin", icon: "dashboard" },
@@ -16,8 +17,25 @@ const navigation = [
   { label: "Reports", href: "/admin/finance", icon: "bar_chart" },
 ];
 
+const getInitials = (name: string): string => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "HO";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+};
+
 export default function AdminSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, signOut } = useAuth();
+
+  const handleSignOut = async () => {
+    await signOut();
+    router.replace("/admin/login");
+  };
+
+  const displayName = user?.name || "Kitchen Owner";
+  const initials = getInitials(displayName);
 
   return (
     <aside className="hidden min-h-screen w-64 shrink-0 flex-col justify-between border-r border-outline-variant/50 bg-surface-container-low lg:flex">
@@ -31,7 +49,7 @@ export default function AdminSidebar() {
 
           <span>
             <span className="block font-headline text-xl font-bold text-on-surface">
-              Hasi's Home Made
+              Hasi&apos;s Home Made
             </span>
             <span className="text-xs font-bold text-tertiary">
               Kitchen Admin
@@ -71,18 +89,21 @@ export default function AdminSidebar() {
       <div className="flex flex-col gap-3 border-t border-outline-variant/50 p-6">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-tertiary text-xs font-bold text-white">
-            HP
+            {initials}
           </span>
-          <div>
-            <p className="text-sm font-bold text-on-surface">
-              Kitchen Owner
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-on-surface">
+              {displayName}
             </p>
-            <p className="text-xs text-on-surface-variant">Owner</p>
+            <p className="text-xs text-on-surface-variant">
+              {user?.role === "OWNER" ? "Owner" : "Customer"}
+            </p>
           </div>
         </div>
 
         <button
           type="button"
+          onClick={() => void handleSignOut()}
           className="flex items-center gap-2 text-sm font-bold text-primary hover:underline"
         >
           <span className="material-symbols-outlined text-lg">logout</span>
