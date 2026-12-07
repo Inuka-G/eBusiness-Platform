@@ -18,19 +18,17 @@ const handleMalformedPath: ErrorRequestHandler = (error: unknown, _req, res, nex
   next(error);
 };
 
-// Owner order routes are mounted after verified authentication and owner authorization are available.
 export function createOrderRouter(
   ownerAuthenticate: RequestHandler,
   requireOwner: RequestHandler,
   review?: OrderReviewRouteOptions,
 ) {
   const router = Router();
-  router.use(ownerAuthenticate, requireOwner);
-  router.get("/", listOrderRecords);
-  router.get("/:id", orderDetails);
+  router.get("/", ownerAuthenticate, requireOwner, listOrderRecords);
+  router.get("/:id", ownerAuthenticate, requireOwner, orderDetails);
   if (review) {
-    router.patch("/:id/status", createOrderReviewHandler(review));
-    router.patch("/:id/tracking", createOrderTrackingHandler(review));
+    router.patch("/:id/status", ownerAuthenticate, requireOwner, createOrderReviewHandler(review));
+    router.patch("/:id/tracking", ownerAuthenticate, requireOwner, createOrderTrackingHandler(review));
   }
   router.use(handleMalformedPath);
   return router;
@@ -38,5 +36,8 @@ export function createOrderRouter(
 
 const customerOrderRouter = Router();
 customerOrderRouter.post("/", authenticate, requireRole("CUSTOMER"), submitStandardOrder);
+
+// Live owner writes require approved policies and transaction-aware integrations.
+customerOrderRouter.use(createOrderRouter(authenticate, requireRole("OWNER")));
 
 export default customerOrderRouter;
