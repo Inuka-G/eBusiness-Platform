@@ -1,13 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fef9ef;
-  --foreground: #1d1c16;
+  --background: #ffffff;
+  --foreground: #171717;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
+  --font-sans: var(--font-plus-jakarta-sans), sans-serif;
+  --font-mono: var(--font-plus-jakarta-sans), sans-serif;
+
+  /* Stitch & Hasi's Home Made palette */
   --color-primary: #983920;
   --color-primary-container: #b85035;
   --color-on-primary: #ffffff;
@@ -15,27 +20,59 @@
   --color-secondary-container: #cee4bd;
   --color-on-secondary-container: #536647;
   --color-tertiary: #73503d;
+  --color-tertiary-container: #8e6854;
+
+  --color-surface: #fef9ef;
   --color-surface-container-lowest: #ffffff;
   --color-surface-container-low: #f8f3e9;
   --color-surface-container: #f2ede3;
+  --color-surface-container-high: #ece8de;
+  --color-surface-container-highest: #e7e2d8;
+  --color-surface-variant: #fadcd5;
+
   --color-on-surface: #1d1c16;
   --color-on-surface-variant: #56423d;
+  --color-outline: #8a726c;
   --color-outline-variant: #ddc0b9;
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-headline: "Cormorant Garamond", Georgia, serif;
-  --font-body: "PT Sans", Arial, sans-serif;
+
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+
+  /* Default (admin) fonts */
+  --font-display: var(--font-plus-jakarta-sans), sans-serif;
+  --font-headline: var(--font-plus-jakarta-sans), sans-serif;
+  --font-title: var(--font-plus-jakarta-sans), sans-serif;
+  --font-body: var(--font-plus-jakarta-sans), sans-serif;
+  --font-label: var(--font-plus-jakarta-sans), sans-serif;
+  --font-admin-mono: var(--font-plus-jakarta-sans), sans-serif;
 }
 
 html {
   scroll-behavior: smooth;
 }
 
+.admin-theme {
+  background: #fef9ef;
+  color: #1d1c16;
+  font-family: var(--font-plus-jakarta-sans), sans-serif;
+  min-height: 100vh;
+}
+
+.customer-theme {
+  --background: #fef9ef;
+  --foreground: #1d1c16;
+  --font-headline: var(--font-cormorant), Georgia, serif;
+  --font-body: var(--font-pt-sans), Arial, sans-serif;
+  background: #fef9ef;
+  color: #1d1c16;
+  font-family: var(--font-pt-sans), Arial, sans-serif;
+}
+
 body {
   min-height: 100%;
   background: var(--background);
   color: var(--foreground);
-  font-family: "PT Sans", Arial, sans-serif;
+  font-family: var(--font-plus-jakarta-sans), sans-serif;
 }
 
 .material-symbols-outlined {

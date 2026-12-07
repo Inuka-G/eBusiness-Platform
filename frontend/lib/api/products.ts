@@ -1,6 +1,5 @@
-import type { CatalogueProduct } from "@/types/product";
-import { apiGet } from "@/lib/api/client";
+import { apiRequest } from "@/lib/api/client";
+import type { Product } from "@/types/product";
 
-export function getProducts() {
-  return apiGet<CatalogueProduct[]>("/products");
-}
+export const getAvailableProducts = (): Promise<Product[]> =>
+  apiRequest<Product[]>("/products", { method: "GET", skipAuth: true });

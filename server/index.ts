@@ -1,2 +1,3 @@
+import app from "./src/app.js";
 
-console.log("hello world2");
+export default app;
