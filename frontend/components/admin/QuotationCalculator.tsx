@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { WhatsAppMessageLink } from "@/components/admin/WhatsAppMessageLink";
+import { quotationMessage } from "@/lib/notifications/whatsapp";
 import { formatLKR } from "@/lib/utils/currency";
 import { saveQuotation, sendQuotation } from "@/lib/api/quotations";
 import type { CustomOrder, IngredientOption } from "@/types/quotation";
@@ -66,6 +68,18 @@ export default function QuotationCalculator({ order, ingredients, onUpdated }: {
       <section className="rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-5">
         <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-primary">Request {order.orderNumber}</p><h2 className="mt-1 font-headline text-2xl font-bold">Prepare quotation</h2></div><span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{existing?.status ?? order.status.replaceAll("_", " ")}</span></div>
         <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-on-surface-variant">Customer</dt><dd className="font-bold">{order.customer.name}</dd></div><div><dt className="text-xs text-on-surface-variant">Preferred date</dt><dd className="font-bold">{new Date(order.requestedDate).toLocaleDateString("en-LK", { dateStyle: "medium" })}</dd></div><div><dt className="text-xs text-on-surface-variant">Quantity</dt><dd className="font-bold">{order.servingSize}</dd></div><div><dt className="text-xs text-on-surface-variant">Delivery</dt><dd className="font-bold">{order.deliveryMethod.replaceAll("_", " ")}</dd></div></dl>
+        {existing?.status === "SENT" && (
+          <div className="mt-4">
+            <WhatsAppMessageLink
+              phone={order.customer.phone}
+              message={quotationMessage({
+                quotationNumber: existing.quotationNumber,
+                total: formatLKR(existing.totalQuotedPrice),
+              })}
+              label="Send quotation via WhatsApp"
+            />
+          </div>
+        )}
         {order.referenceImageUrl && (
           <div className="mt-4 overflow-hidden rounded-xl border border-outline-variant/60 bg-surface-container-low">
             {/* Customer-supplied URLs cannot be restricted to Next.js configured image hosts. */}
