@@ -1,0 +1,69 @@
+"use client";
+
+import { OrderInspection } from "@/components/admin/orders/OrderInspection";
+import { OrderQueue } from "@/components/admin/orders/OrderQueue";
+import { OrderStatusTabs } from "@/components/admin/orders/OrderStatusTabs";
+import { useOrders } from "@/hooks/useOrders";
+import { isOrderMockMode } from "@/lib/api/orders";
+
+export default function StandardOrdersPage() {
+  const orders = useOrders();
+
+  function focusHeading(id: string) {
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
+  }
+
+  return (
+    <main className="flex min-h-screen min-w-0 flex-col gap-6 p-4 font-body text-on-surface sm:p-8 lg:gap-8 lg:p-10">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-headline text-3xl font-bold text-on-surface sm:text-4xl">Standard Order Management</h1>
+          <p className="mt-2 text-sm text-on-surface-variant">Review incoming orders and follow their progress through preparation and delivery.</p>
+        </div>
+        {isOrderMockMode && <span className="rounded-full bg-secondary-container px-3 py-1 text-xs font-bold text-secondary">Demo Mode</span>}
+      </header>
+
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-full min-w-0 sm:max-w-md">
+            <label htmlFor="order-search" className="mb-1 block text-sm font-bold text-on-surface-variant">Search orders</label>
+            <div className="relative">
+              <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xl text-on-surface-variant">search</span>
+              <input id="order-search" type="search" maxLength={100} value={orders.search}
+                onChange={(event) => orders.setSearch(event.target.value)}
+                placeholder="Order number or customer name"
+                className="min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest py-2.5 pr-3 pl-10 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" />
+            </div>
+          </div>
+          <button type="button" onClick={orders.refreshOrders}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-2.5 text-sm font-bold text-primary hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span aria-hidden="true" className="material-symbols-outlined text-xl">refresh</span> Refresh orders
+          </button>
+        </div>
+        <OrderStatusTabs status={orders.status} counts={orders.counts} onSelect={orders.changeStatus} />
+        {Object.values(orders.counts).includes(null) && (
+          <p role="status" className="text-xs text-on-surface-variant">Some counts are unavailable. Refresh orders to try again.</p>
+        )}
+      </div>
+
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className={orders.selectedId ? "hidden min-w-0 md:block" : "min-w-0"}>
+          <OrderQueue data={orders.queue?.value} error={orders.queue?.error}
+            searching={Boolean(orders.search.trim())} selectedId={orders.selectedId}
+            onSelect={(id) => {
+              orders.selectOrder(id);
+              focusHeading("order-inspection-heading");
+            }}
+            onPage={orders.changePage} onRetry={orders.refreshOrders} />
+        </div>
+        <div className={orders.selectedId ? "min-w-0" : "hidden min-w-0 md:block"}>
+          <OrderInspection selectedId={orders.selectedId} order={orders.details?.value} error={orders.details?.error}
+            onBack={() => {
+              orders.selectOrder(null);
+              focusHeading("order-queue-heading");
+            }} onRetry={orders.retryDetails} />
+        </div>
+      </div>
+    </main>
+  );
+}
