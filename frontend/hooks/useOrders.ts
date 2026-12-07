@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { orderData } from "@/lib/api/orders";
 import {
   QUEUE_STATUSES,
@@ -86,6 +86,12 @@ export function useOrders(
     return () => { active = false; };
   }, [data, selectedId, detailKey]);
 
+  function selectOrder(selection: SetStateAction<string | null>) {
+    setSelectedId(selection);
+    // A returning selection must use a fresh detail request even when its ID matches the previous one.
+    setDetailRetry((attempt) => attempt + 1);
+  }
+
   return {
     search,
     status: query.status,
@@ -94,11 +100,11 @@ export function useOrders(
     details: details?.key === detailKey ? details : undefined,
     counts: countState?.revision === refresh.revision ? countState.values : {},
     setSearch,
-    selectOrder: setSelectedId,
+    selectOrder,
     changeStatus(status: QueueStatus) {
       if (status === query.status) return;
       setQuery({ status, q: search.trim(), page: 1 });
-      setSelectedId(null);
+      selectOrder(null);
     },
     changePage(page: number) {
       setQuery((previous) => ({ ...previous, page }));
