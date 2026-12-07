@@ -37,6 +37,8 @@ Review, lifecycle, cancellation, and tracking services define their integration 
 
 ## Database and activation
 
+Authenticated browser-to-database verification and live mutation integration are postponed until the team system is ready. The Member 4 submission is verified through offline tests and the frontend Demo Mode checklist.
+
 Owner detail queries require `Order.pickMeTrackingUrl`. The repository has the original FIFO migration and Member 4's tracking migration. Member 8's feature branch also adds the tracking column. Agree on one migration path that preserves applied history and verify it on isolated PostgreSQL before requesting a shared pre-flight. Shared database deployment requires separate approval.
 
 First verify the two owner GETs with an active owner, an inactive account, a customer, and missing or invalid credentials. Also verify that customer checkout still works. Then verify real reads on both admin pages with the approved API base URL and Demo Mode off. Enable writes only after the applicable policies, adapters, migrations, and end-to-end tests are approved.
