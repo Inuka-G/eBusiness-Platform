@@ -10,8 +10,8 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-plus-jakarta-sans), sans-serif;
+  --font-mono: var(--font-plus-jakarta-sans), sans-serif;
 
   /* Stitch admin colours */
   --color-primary: #983920;
@@ -38,23 +38,23 @@
   --color-error-container: #FFDAD6;
 
   /* Stitch fonts */
-  --font-display: var(--font-cormorant);
-  --font-headline: var(--font-cormorant);
-  --font-title: var(--font-pt-sans);
-  --font-body: var(--font-pt-sans);
-  --font-label: var(--font-pt-sans);
-  --font-admin-mono: var(--font-pt-mono);
+  --font-display: var(--font-plus-jakarta-sans), sans-serif;
+  --font-headline: var(--font-plus-jakarta-sans), sans-serif;
+  --font-title: var(--font-plus-jakarta-sans), sans-serif;
+  --font-body: var(--font-plus-jakarta-sans), sans-serif;
+  --font-label: var(--font-plus-jakarta-sans), sans-serif;
+  --font-admin-mono: var(--font-plus-jakarta-sans), sans-serif;
 }
 
 .admin-theme {
   background: #FEF9EF;
   color: #1D1C16;
-  font-family: var(--font-pt-sans), sans-serif;
+  font-family: var(--font-plus-jakarta-sans), sans-serif;
   min-height: 100vh;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-plus-jakarta-sans), sans-serif;
 }

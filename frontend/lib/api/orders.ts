@@ -1,5 +1,5 @@
 import { getFirebaseAuth } from "@/lib/auth/firebase";
-import { normalizeOrderFilters, validateOrderId, type OrderData, type OrderDetails, type PaginatedOrders } from "@/types/order";
+import { normalizeOrderFilters, validateOrderId, type CreateStandardOrderPayload, type CreateStandardOrderResponse, type OrderData, type OrderDetails, type PaginatedOrders } from "@/types/order";
 import { ApiError, apiRequest } from "./client";
 import { createMockOrderData } from "./orders.mock";
 
@@ -48,3 +48,11 @@ export const isOrderMockMode =
 
 // Keep live mutations disabled until the owner routes and dependencies are approved.
 export const orderData = isOrderMockMode ? createMockOrderData() : createOrderApi();
+
+export const createStandardOrder = (
+  payload: CreateStandardOrderPayload,
+): Promise<CreateStandardOrderResponse> =>
+  apiRequest<CreateStandardOrderResponse>("/orders", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });

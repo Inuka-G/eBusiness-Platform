@@ -72,6 +72,13 @@ enum StockMovementType {
   WASTAGE
 }
 
+enum BatchReservationStatus {
+  RESERVED
+  DEDUCTED
+  RELEASED
+  WASTED
+}
+
 enum ExpenseCategory {
   INGREDIENTS
   PACKAGING
@@ -170,24 +177,31 @@ model RecipeItem {
 }
 
 model StockPurchase {
-  id           String   @id @default(cuid())
-  ingredientId String
-  quantity     Decimal  @db.Decimal(12, 3)
-  unitPrice    Decimal  @db.Decimal(10, 4)
-  totalCost    Decimal  @db.Decimal(10, 2)
-  supplierName String?
-  purchaseDate DateTime @default(now())
-  notes        String?
-  recordedById String?
-  createdAt    DateTime @default(now())
+  id                String   @id @default(cuid())
+  ingredientId      String
+  quantity          Decimal  @db.Decimal(12, 3)
+  quantityRemaining Decimal  @default(0) @db.Decimal(12, 3)
+  quantityReserved  Decimal  @default(0) @db.Decimal(12, 3)
+  unitPrice         Decimal  @db.Decimal(10, 4)
+  totalCost         Decimal  @db.Decimal(10, 2)
+  supplierName      String?
+  purchaseDate      DateTime @default(now())
+  notes             String?
+  recordedById      String?
+  createdAt         DateTime @default(now())
 
-  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
-  recordedBy User?      @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  ingredient        Ingredient              @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  recordedBy        User?                   @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  movements         StockMovement[]
+  batchReservations StockBatchReservation[]
+
+  @@index([ingredientId, purchaseDate, createdAt])
 }
 
 model StockMovement {
   id              String            @id @default(cuid())
   ingredientId    String
+  stockPurchaseId String?
   orderId         String?
   type            StockMovementType
   quantity        Decimal           @db.Decimal(12, 3)
@@ -195,8 +209,12 @@ model StockMovement {
   notes           String?
   createdAt       DateTime          @default(now())
 
-  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
-  order      Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  ingredient    Ingredient     @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  stockPurchase StockPurchase? @relation(fields: [stockPurchaseId], references: [id], onDelete: SetNull)
+  order         Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([ingredientId, createdAt])
+  @@index([orderId])
 }
 
 model Order {
@@ -238,9 +256,10 @@ model Order {
   customer         User                   @relation(fields: [customerId], references: [id], onDelete: Restrict)
   promotion        Promotion?             @relation(fields: [promotionId], references: [id], onDelete: SetNull)
   items            OrderItem[]
-  statusHistory    OrderStatusHistory[]
-  ingredientUsages OrderIngredientUsage[]
-  stockMovements   StockMovement[]
+  statusHistory     OrderStatusHistory[]
+  ingredientUsages  OrderIngredientUsage[]
+  batchReservations StockBatchReservation[]
+  stockMovements    StockMovement[]
   quotation        Quotation?
   payments         Payment[]
   expenses         Expense[]
@@ -284,10 +303,32 @@ model OrderIngredientUsage {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  order             Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ingredient        Ingredient              @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  batchReservations StockBatchReservation[]
 
   @@unique([orderId, ingredientId])
+}
+
+model StockBatchReservation {
+  id                     String                 @id @default(cuid())
+  orderId                String
+  orderIngredientUsageId String
+  stockPurchaseId        String
+  quantityReserved       Decimal                @db.Decimal(12, 3)
+  quantityUsed           Decimal?               @db.Decimal(12, 3)
+  unitCost               Decimal                @db.Decimal(10, 4)
+  status                 BatchReservationStatus @default(RESERVED)
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  order                Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderIngredientUsage OrderIngredientUsage @relation(fields: [orderIngredientUsageId], references: [id], onDelete: Cascade)
+  stockPurchase        StockPurchase        @relation(fields: [stockPurchaseId], references: [id], onDelete: Restrict)
+
+  @@unique([orderIngredientUsageId, stockPurchaseId])
+  @@index([orderId])
+  @@index([stockPurchaseId, status])
 }
 
 model Quotation {
