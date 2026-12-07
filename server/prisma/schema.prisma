@@ -211,6 +211,7 @@ model Order {
   deliveryDate      DateTime?
   deliveryFee       Decimal        @default(0) @db.Decimal(10, 2)
   deliveryNotes     String?
+  pickMeTrackingUrl String?
   customDescription String?
   occasion          String?
   servingSize       String?
