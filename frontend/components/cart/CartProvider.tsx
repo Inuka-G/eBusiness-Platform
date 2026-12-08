@@ -9,6 +9,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  addCartItem,
+  getCartSummary,
+  parseStoredCart,
+  removeCartItem,
+  setCartItemQuantity,
+} from "@/lib/cart/cart-state.mjs";
 
 const CART_STORAGE_KEY = "hasis-home-made-cart-v1";
 
@@ -42,24 +49,7 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 function readCart(): CartItem[] {
-  try {
-    const saved = window.localStorage.getItem(CART_STORAGE_KEY);
-    if (!saved) return [];
-
-    const parsed: unknown = JSON.parse(saved);
-    if (!Array.isArray(parsed)) return [];
-
-    return parsed.filter(
-      (item): item is CartItem =>
-        typeof item?.productId === "string" &&
-        typeof item?.name === "string" &&
-        Number.isFinite(item?.unitPrice) &&
-        Number.isInteger(item?.quantity) &&
-        item.quantity > 0,
-    );
-  } catch {
-    return [];
-  }
+  return parseStoredCart(window.localStorage.getItem(CART_STORAGE_KEY));
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -78,68 +68,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [hydrated, items]);
 
   const addItem = useCallback((product: CartProduct, quantity = 1) => {
-    const unitPrice = Number(product.sellingPrice);
-    if (!product.id || !product.name || !Number.isFinite(unitPrice) || unitPrice < 0) {
-      return;
-    }
-
-    const amount = Number.isInteger(quantity) && quantity > 0 ? quantity : 1;
-    setItems((current) => {
-      const existing = current.find((item) => item.productId === product.id);
-      if (existing) {
-        return current.map((item) =>
-          item.productId === product.id
-            ? { ...item, quantity: item.quantity + amount }
-            : item,
-        );
-      }
-
-      return [
-        ...current,
-        {
-          productId: product.id,
-          name: product.name,
-          unitPrice,
-          imageUrl: product.imageUrl ?? null,
-          unit: product.unit ?? "unit",
-          quantity: amount,
-        },
-      ];
-    });
+    setItems((current) => addCartItem(current, product, quantity));
   }, []);
 
   const setQuantity = useCallback((productId: string, quantity: number) => {
-    if (!Number.isInteger(quantity)) return;
-    if (quantity < 1) {
-      setItems((current) => current.filter((item) => item.productId !== productId));
-      return;
-    }
-    setItems((current) =>
-      current.map((item) =>
-        item.productId === productId ? { ...item, quantity } : item,
-      ),
-    );
+    setItems((current) => setCartItemQuantity(current, productId, quantity));
   }, []);
 
   const removeItem = useCallback((productId: string) => {
-    setItems((current) => current.filter((item) => item.productId !== productId));
+    setItems((current) => removeCartItem(current, productId));
   }, []);
 
   const clearCart = useCallback(() => setItems([]), []);
 
   const value = useMemo<CartContextValue>(
-    () => ({
-      items,
-      itemCount: items.reduce((total, item) => total + item.quantity, 0),
-      subtotal: items.reduce(
-        (total, item) => total + item.unitPrice * item.quantity,
-        0,
-      ),
-      addItem,
-      setQuantity,
-      removeItem,
-      clearCart,
-    }),
+    () => {
+      const { itemCount, subtotal } = getCartSummary(items);
+      return {
+        items,
+        itemCount,
+        subtotal,
+        addItem,
+        setQuantity,
+        removeItem,
+        clearCart,
+      };
+    },
     [items, addItem, setQuantity, removeItem, clearCart],
   );
 

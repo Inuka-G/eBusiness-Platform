@@ -220,6 +220,7 @@ const toCents = (amount: number): number => Math.round(amount * 100);
 export const createStandardOrder = async (
   customer: AuthenticatedUser,
   input: CreateStandardOrderInput,
+  db: Pick<typeof prisma, "$transaction"> = prisma,
 ) => {
   if (!input.items.length || input.items.length > 30) {
     throw new OrderServiceError(400, "Add between 1 and 30 products to your order.");
@@ -240,7 +241,7 @@ export const createStandardOrder = async (
     throw new OrderServiceError(400, "Verify the mobile number used for this order.");
   }
 
-  return prisma.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const products = await tx.product.findMany({
       where: { id: { in: input.items.map((item) => item.productId) } },
       select: {

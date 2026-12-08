@@ -49,6 +49,19 @@ function request(router: Router, method: string, url: string, role: TestRole = "
   });
 }
 
+test("production order reads require authentication and order review stays unwired", async () => {
+  assert.deepEqual(await request(apiRoutes, "GET", "/orders"), {
+    status: 401,
+    body: { success: false, message: "Authentication required" },
+  });
+  assert.deepEqual(await request(apiRoutes, "GET", `/orders/${id}`), {
+    status: 401,
+    body: { success: false, message: "Authentication required" },
+  });
+  assert.deepEqual(await request(apiRoutes, "POST", "/orders"), {
+    status: 401,
+    body: { success: false, message: "Authentication required" },
+  });
 test("the API router protects owner reads and customer checkout while leaving owner writes disabled", async () => {
   for (const [method, path] of [["GET", "/orders"], ["GET", `/orders/${id}`], ["POST", "/orders"]]) {
     assert.deepEqual(await request(apiRoutes, method, path), {
