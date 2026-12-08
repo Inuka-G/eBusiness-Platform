@@ -68,7 +68,8 @@ export default function ProductsPage() {
     const query = search.trim().toLowerCase();
     return apiProducts.filter((product) => {
       const matchesCategory =
-        activeCategory === "All Items" || product.category === activeCategory;
+        (activeCategory === "All Items" && product.category !== "Cakes") ||
+        product.category === activeCategory;
       const matchesSearch =
         !query ||
         [product.name, product.category, product.description ?? ""]
@@ -112,7 +113,7 @@ export default function ProductsPage() {
         </p>
         <div className="mt-2 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <h1 className="font-headline text-4xl font-bold text-on-surface sm:text-5xl">
+            <h1 className="font-headline text-3xl font-bold text-on-surface sm:text-4xl">
               Our Homemade Menu
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-7 text-on-surface-variant">
@@ -173,7 +174,7 @@ export default function ProductsPage() {
 
       <section aria-label="Available products">
         <div className="mb-6 flex items-center justify-between gap-3">
-          <h2 className="font-headline text-2xl font-semibold sm:text-3xl">
+          <h2 className="font-headline text-xl font-semibold sm:text-2xl">
             {activeCategory === "All Items" ? "Menu Favourites" : activeCategory}
           </h2>
           {!loading && (
@@ -225,7 +226,7 @@ export default function ProductsPage() {
                 key={product.id}
                 className="flex h-full flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-white shadow-sm transition-shadow hover:shadow-md"
               >
-                <div className="relative h-52 bg-surface-container-low">
+                <Link href={`/products/${product.id}`} aria-label={`View ${product.name} details`} className="relative block h-52 bg-surface-container-low">
                   {product.image ? (
                     <Image
                       src={product.image}
@@ -245,13 +246,15 @@ export default function ProductsPage() {
                       </span>
                     </div>
                   )}
-                </div>
+                </Link>
                 <div className="flex flex-1 flex-col p-4">
                   <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-tertiary">
                     {product.category}
                   </span>
                   <h3 className="mt-1 font-headline text-xl font-semibold">
-                    {product.name}
+                    <Link href={`/products/${product.id}`} className="hover:text-primary">
+                      {product.name}
+                    </Link>
                   </h3>
                   {product.category !== "Cakes" && (
                     <p className="mt-1 min-h-10 text-sm leading-5 text-on-surface-variant">

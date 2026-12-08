@@ -22,6 +22,7 @@ export const env = {
   supabaseUrl: process.env.SUPABASE_URL ?? "",
   supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY ?? "",
   supabaseSecretKey: process.env.SUPABASE_SECRET_KEY ?? "",
+  supabaseProductImageBucket: process.env.SUPABASE_PRODUCT_IMAGE_BUCKET?.trim() || "product-images",
   supabaseJwksUrl: process.env.SUPABASE_JWKS_URL ?? "",
   firebaseProjectId:
     process.env.FIREBASE_PROJECT_ID?.trim() ||
