@@ -28,7 +28,7 @@ interface ProductFormState {
 }
 
 const emptyForm: ProductFormState = {
-  name: "", slug: "", category: "Short Eats", unit: "unit", sellingPrice: "",
+  name: "", slug: "", category: "Short Eats", unit: "piece", sellingPrice: "",
   estimatedCost: "", description: "", imageUrl: "", isAvailable: true,
   isCustomizable: false,
 };
@@ -42,8 +42,16 @@ const categoryOptions = [
   "Snack Platters",
   "Cakes",
 ];
+const unitOptions = [
+  { label: "Piece", value: "piece" },
+  { label: "Pack", value: "pack" },
+  { label: "Portion", value: "portion" },
+  { label: "100 g", value: "100 g" },
+  { label: "Kilogram (kg)", value: "kg" },
+  { label: "Litre", value: "litre" },
+];
 
-const fieldClass = "mt-1 min-h-11 w-full rounded-lg border border-outline-variant bg-white px-3 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary";
+const fieldClass = "mt-1 min-h-11 w-full rounded-lg border border-outline-variant bg-surface px-3 py-2.5 text-sm text-on-surface outline-none transition-colors focus:border-primary focus-visible:ring-2 focus-visible:ring-primary";
 
 function toFormState(product: AdminProduct): ProductFormState {
   return {
@@ -98,6 +106,9 @@ export default function AdminProductManager() {
   const selectedCategoryOption = categoryOptions.includes(form.category)
     ? form.category
     : "Others";
+  const selectedUnitOption = form.unit.toLowerCase() === "unit"
+    ? "piece"
+    : unitOptions.find((option) => option.value.toLowerCase() === form.unit.toLowerCase())?.value ?? "Others";
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -324,7 +335,7 @@ export default function AdminProductManager() {
 
       {isFormOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) closeProductForm(); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="product-form-heading" className="max-h-[95dvh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-surface-container-lowest p-5 shadow-xl sm:rounded-2xl sm:p-7">
+          <section role="dialog" aria-modal="true" aria-labelledby="product-form-heading" className="max-h-[95dvh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-outline-variant/60 bg-surface-container-lowest p-5 shadow-xl sm:rounded-2xl sm:p-7">
             <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-tertiary">Catalogue details</p><h2 id="product-form-heading" className="mt-1 font-headline text-2xl font-bold">{editingProduct ? "Edit product" : "Add product"}</h2></div><button type="button" onClick={closeProductForm} disabled={busy} aria-label="Close product form" className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container disabled:opacity-50"><span className="material-symbols-outlined" aria-hidden="true">close</span></button></div>
             <form className="mt-6 space-y-5" onSubmit={(event) => void submitForm(event)}>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -360,7 +371,26 @@ export default function AdminProductManager() {
                 </Field>
                 <Field label="Selling price (LKR)" required><input required type="number" min="0" step="0.01" value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="0.00" className={fieldClass} /></Field>
                 <Field label="Estimated cost (LKR)"><input type="number" min="0" step="0.01" value={form.estimatedCost} onChange={(event) => setForm({ ...form, estimatedCost: event.target.value })} placeholder="Optional" className={fieldClass} /></Field>
-                <Field label="Unit"><input maxLength={30} value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="unit, piece, 100 g, per kg" className={fieldClass} /></Field>
+                <Field label="Unit">
+                  <select
+                    value={selectedUnitOption}
+                    onChange={(event) => setForm({ ...form, unit: event.target.value === "Others" ? "" : event.target.value })}
+                    className={fieldClass}
+                  >
+                    {unitOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    <option value="Others">Others</option>
+                  </select>
+                  {selectedUnitOption === "Others" && (
+                    <input
+                      required
+                      maxLength={30}
+                      value={form.unit}
+                      onChange={(event) => setForm({ ...form, unit: event.target.value })}
+                      placeholder="e.g. dozen, tray, 10-piece pack"
+                      className={fieldClass}
+                    />
+                  )}
+                </Field>
               </div>
               <Field label="Description"><textarea rows={3} maxLength={500} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Short description for the customer menu" className={`${fieldClass} resize-y`} /></Field>
               <Field label="Product image"><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => { const file = event.target.files?.[0] ?? null; if (imagePreviewUrl.startsWith("blob:")) URL.revokeObjectURL(imagePreviewUrl); setSelectedImage(file); setImagePreviewUrl(file ? URL.createObjectURL(file) : ""); setFormError(""); }} className={`${fieldClass} file:mr-3 file:rounded-md file:border-0 file:bg-secondary-container file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-on-secondary-container`} /><span className="mt-1 block text-xs font-normal text-on-surface-variant">Choose a JPEG, PNG, WebP, or GIF image (up to 5 MB). Or enter an existing image URL below.</span></Field>
@@ -368,7 +398,7 @@ export default function AdminProductManager() {
               {(imagePreviewUrl || form.imageUrl.trim()) && <div className="flex items-center gap-3 rounded-lg border border-outline-variant/50 bg-surface-container-low p-3"><div className="h-16 w-16 overflow-hidden rounded-md"><ProductPreview src={imagePreviewUrl || form.imageUrl.trim()} alt={form.name || "Product image preview"} /></div><span className="text-sm text-on-surface-variant">{selectedImage ? `Selected: ${selectedImage.name}` : "Current image"}</span>{selectedImage && <button type="button" onClick={() => clearImageSelection()} className="ml-auto text-sm font-semibold text-primary">Remove</button>}</div>}
               <div className="flex flex-wrap gap-5 rounded-lg bg-surface-container-low p-4"><label className="inline-flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={form.isAvailable} onChange={(event) => setForm({ ...form, isAvailable: event.target.checked })} className="h-4 w-4 accent-primary" />Available for orders</label><label className="inline-flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={form.isCustomizable} onChange={(event) => setForm({ ...form, isCustomizable: event.target.checked })} className="h-4 w-4 accent-primary" />Made to order / customisable</label></div>
               {formError && <p role="alert" className="rounded-lg bg-error-container/60 px-3 py-2.5 text-sm text-error">{formError}</p>}
-              <div className="flex flex-col-reverse gap-3 border-t border-outline-variant/50 pt-4 sm:flex-row sm:justify-end"><button type="button" disabled={busy} onClick={closeProductForm} className="min-h-11 rounded-lg border border-outline-variant px-5 py-2.5 text-sm font-bold hover:bg-surface-container-low disabled:opacity-50">Cancel</button><button type="submit" disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-container disabled:cursor-wait disabled:opacity-60"><span className="material-symbols-outlined text-lg" aria-hidden="true">{busy ? "progress_activity" : "save"}</span>{busy ? selectedImage ? "Uploading image..." : "Saving..." : editingProduct ? "Save changes" : "Add product"}</button></div>
+              <div className="flex flex-col-reverse gap-3 border-t border-outline-variant/50 pt-4 sm:flex-row sm:justify-end"><button type="button" disabled={busy} onClick={closeProductForm} className="min-h-11 rounded-full border border-outline-variant bg-surface-container-low px-5 py-2.5 text-sm font-bold text-on-surface-variant transition-colors hover:bg-surface-container disabled:opacity-50">Cancel</button><button type="submit" disabled={busy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-container disabled:cursor-wait disabled:opacity-60"><span className="material-symbols-outlined text-lg" aria-hidden="true">{busy ? "progress_activity" : "save"}</span>{busy ? selectedImage ? "Uploading image..." : "Saving..." : editingProduct ? "Save changes" : "Add product"}</button></div>
             </form>
           </section>
         </div>
