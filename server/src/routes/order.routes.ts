@@ -25,12 +25,11 @@ export function createOrderRouter(
   review?: OrderReviewRouteOptions,
 ) {
   const router = Router();
-  router.use(ownerAuthenticate, requireOwner);
-  router.get("/", listOrderRecords);
-  router.get("/:id", orderDetails);
+  router.get("/", ownerAuthenticate, requireOwner, listOrderRecords);
+  router.get("/:id", ownerAuthenticate, requireOwner, orderDetails);
   if (review) {
-    router.patch("/:id/status", createOrderReviewHandler(review));
-    router.patch("/:id/tracking", createOrderTrackingHandler(review));
+    router.patch("/:id/status", ownerAuthenticate, requireOwner, createOrderReviewHandler(review));
+    router.patch("/:id/tracking", ownerAuthenticate, requireOwner, createOrderTrackingHandler(review));
   }
   router.use(handleMalformedPath);
   return router;

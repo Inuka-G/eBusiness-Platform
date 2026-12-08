@@ -3,7 +3,10 @@ import authRoutes from "./auth.routes.js";
 import financeRoutes from "./finance.routes.js";
 import paymentRoutes from "./payment.routes.js";
 import orderRoutes from "./order.routes.js";
+import { createOrderRouter } from "./order.routes.js";
 import productRoutes from "./product.routes.js";
+import { authenticate } from "../middleware/auth.middleware.js";
+import { requireRole } from "../middleware/rbac.middleware.js";
 
 const router = Router();
 
@@ -18,6 +21,7 @@ router.get("/health", (_req, res) => {
 router.use("/auth", authRoutes);
 router.use("/finance", financeRoutes);
 router.use("/payments", paymentRoutes);
+router.use("/orders", createOrderRouter(authenticate, requireRole("OWNER")));
 router.use("/orders", orderRoutes);
 router.use("/products", productRoutes);
 

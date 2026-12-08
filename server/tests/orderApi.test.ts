@@ -49,8 +49,19 @@ function request(router: Router, method: string, url: string, role: TestRole = "
   });
 }
 
-test("the production API router leaves order routes unmounted", async () => {
-  assert.deepEqual(await request(apiRoutes, "GET", "/orders"), { status: 404, body: null });
+test("production order reads require authentication and order review stays unwired", async () => {
+  assert.deepEqual(await request(apiRoutes, "GET", "/orders"), {
+    status: 401,
+    body: { success: false, message: "Authentication required" },
+  });
+  assert.deepEqual(await request(apiRoutes, "GET", `/orders/${id}`), {
+    status: 401,
+    body: { success: false, message: "Authentication required" },
+  });
+  assert.deepEqual(await request(apiRoutes, "POST", "/orders"), {
+    status: 401,
+    body: { success: false, message: "Authentication required" },
+  });
   assert.deepEqual(await request(apiRoutes, "PATCH", `/orders/${id}/status`), { status: 404, body: null });
 });
 
