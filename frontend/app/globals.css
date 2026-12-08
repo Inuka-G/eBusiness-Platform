@@ -1,4 +1,3 @@
-
 @import "tailwindcss";
 
 :root {
@@ -13,31 +12,33 @@
   --font-sans: var(--font-plus-jakarta-sans), sans-serif;
   --font-mono: var(--font-plus-jakarta-sans), sans-serif;
 
-  /* Stitch admin colours */
+  /* Stitch & Hasi's Home Made palette */
   --color-primary: #983920;
-  --color-primary-container: #B85035;
+  --color-primary-container: #b85035;
+  --color-on-primary: #ffffff;
   --color-secondary: #516445;
-  --color-secondary-container: #CEE4BD;
-  --color-tertiary: #73503D;
-  --color-tertiary-container: #8E6854;
+  --color-secondary-container: #cee4bd;
+  --color-on-secondary-container: #536647;
+  --color-tertiary: #73503d;
+  --color-tertiary-container: #8e6854;
 
-  --color-surface: #FEF9EF;
-  --color-surface-container-lowest: #FFFFFF;
-  --color-surface-container-low: #F8F3E9;
-  --color-surface-container: #F2EDE3;
-  --color-surface-container-high: #ECE8DE;
-  --color-surface-container-highest: #E7E2D8;
-  --color-surface-variant: #FADCD5;
+  --color-surface: #fef9ef;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f8f3e9;
+  --color-surface-container: #f2ede3;
+  --color-surface-container-high: #ece8de;
+  --color-surface-container-highest: #e7e2d8;
+  --color-surface-variant: #fadcd5;
 
-  --color-on-surface: #1D1C16;
-  --color-on-surface-variant: #56423D;
-  --color-outline: #8A726C;
-  --color-outline-variant: #DDC0B9;
+  --color-on-surface: #1d1c16;
+  --color-on-surface-variant: #56423d;
+  --color-outline: #8a726c;
+  --color-outline-variant: #ddc0b9;
 
-  --color-error: #BA1A1A;
-  --color-error-container: #FFDAD6;
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
 
-  /* Stitch fonts */
+  /* Default (admin) fonts */
   --font-display: var(--font-plus-jakarta-sans), sans-serif;
   --font-headline: var(--font-plus-jakarta-sans), sans-serif;
   --font-title: var(--font-plus-jakarta-sans), sans-serif;
@@ -46,15 +47,45 @@
   --font-admin-mono: var(--font-plus-jakarta-sans), sans-serif;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 .admin-theme {
-  background: #FEF9EF;
-  color: #1D1C16;
+  background: #fef9ef;
+  color: #1d1c16;
   font-family: var(--font-plus-jakarta-sans), sans-serif;
   min-height: 100vh;
 }
 
+.customer-theme {
+  --background: #fef9ef;
+  --foreground: #1d1c16;
+  --font-headline: var(--font-cormorant), Georgia, serif;
+  --font-body: var(--font-pt-sans), Arial, sans-serif;
+  background: #fef9ef;
+  color: #1d1c16;
+  font-family: var(--font-pt-sans), Arial, sans-serif;
+}
+
 body {
+  min-height: 100%;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-plus-jakarta-sans), sans-serif;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  direction: ltr;
+  font-family: "Material Symbols Outlined";
+  font-feature-settings: "liga";
+  font-style: normal;
+  font-weight: normal;
+  letter-spacing: normal;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  -webkit-font-smoothing: antialiased;
 }
