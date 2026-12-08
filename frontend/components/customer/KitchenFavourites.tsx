@@ -9,6 +9,7 @@ import { formatLKR } from "@/lib/utils/currency";
 import type { Product } from "@/types/product";
 
 interface FallbackFeaturedItem {
+  id: string;
   name: string;
   description: string;
   price: number;
@@ -19,6 +20,7 @@ interface FallbackFeaturedItem {
 
 const fallbackFeatured: FallbackFeaturedItem[] = [
   {
+    id: "cutlets",
     name: "Fish Cutlet · Large",
     description: "A homemade large fish cutlet with a crisp golden coating.",
     price: 100,
@@ -27,6 +29,7 @@ const fallbackFeatured: FallbackFeaturedItem[] = [
     alt: "Homemade fish cutlets",
   },
   {
+    id: "chicken-sausage-pizza",
     name: "Chicken & Sausage Pizza · Small",
     description: "A small homemade pizza topped with chicken and sausage.",
     price: 1250,
@@ -35,6 +38,7 @@ const fallbackFeatured: FallbackFeaturedItem[] = [
     alt: "Chicken and sausage pizza",
   },
   {
+    id: "creamy-cheese-chicken-pasta",
     name: "Creamy Cheese & Chicken Pasta",
     description: "Creamy pasta with cheese and chicken, 100 g portion.",
     price: 850,
@@ -83,8 +87,8 @@ export default function KitchenFavourites() {
               className="flex h-full flex-col overflow-hidden rounded-2xl border border-outline-variant/50 bg-white shadow-sm"
             >
               <Link
-                href="/products"
-                aria-label={`Browse ${product.name}`}
+                href={`/products/${product.id}`}
+                aria-label={`View ${product.name} details`}
                 className="block overflow-hidden"
               >
                 {product.imageUrl ? (
@@ -107,7 +111,7 @@ export default function KitchenFavourites() {
               </Link>
               <div className="flex flex-1 flex-col p-5">
                 <Link
-                  href="/products"
+                  href={`/products/${product.id}`}
                   className="font-bold text-on-surface hover:text-primary"
                 >
                   {product.name}
@@ -150,8 +154,8 @@ export default function KitchenFavourites() {
               className="flex h-full flex-col overflow-hidden rounded-2xl border border-outline-variant/50 bg-white shadow-sm"
             >
               <Link
-                href="/products"
-                aria-label={`Browse ${product.name}`}
+                href={`/products/${product.id}`}
+                aria-label={`View ${product.name} details`}
                 className="block overflow-hidden"
               >
                 <Image
@@ -164,7 +168,7 @@ export default function KitchenFavourites() {
               </Link>
               <div className="flex flex-1 flex-col p-5">
                 <Link
-                  href="/products"
+                  href={`/products/${product.id}`}
                   className="font-bold text-on-surface hover:text-primary"
                 >
                   {product.name}
@@ -181,7 +185,7 @@ export default function KitchenFavourites() {
                   </span>
                 </div>
                 <Link
-                  href="/products"
+                  href={`/products/${product.id}`}
                   className="mt-5 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-container"
                 >
                   <span

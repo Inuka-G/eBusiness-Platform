@@ -1,6 +1,9 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element */
+
 import { useState } from "react";
+import Link from "next/link";
 import { useCart } from "@/components/cart/CartProvider";
 import { formatLKR } from "@/lib/utils/currency";
 import type { Product } from "@/types/product";
@@ -18,19 +21,19 @@ export default function ProductCard({ product }: { product: Product }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-outline-variant/50 bg-surface-container-lowest shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       {product.imageUrl ? (
-        // Product images are supplied by the catalogue API.
-        // eslint-disable-next-line @next/next/no-img-element
+        <Link href={`/products/${product.id}`} aria-label={`View ${product.name} details`} className="block overflow-hidden">
         <img
           src={product.imageUrl}
           alt={product.name}
           className="h-52 w-full bg-surface-container object-cover"
         />
+        </Link>
       ) : (
-        <div className="flex h-52 items-center justify-center bg-surface-container-low text-primary/75">
+        <Link href={`/products/${product.id}`} aria-label={`View ${product.name} details`} className="flex h-52 items-center justify-center bg-surface-container-low text-primary/75">
           <span className="material-symbols-outlined text-6xl" aria-hidden="true">
             bakery_dining
           </span>
-        </div>
+        </Link>
       )}
 
       <div className="flex flex-1 flex-col p-5">
@@ -43,9 +46,11 @@ export default function ProductCard({ product }: { product: Product }) {
           )}
         </div>
         <h2 className="mt-3 font-headline text-2xl font-bold text-on-surface">
-          {product.name}
+          <Link href={`/products/${product.id}`} className="hover:text-primary">
+            {product.name}
+          </Link>
         </h2>
-        {product.description && (
+        {product.description && product.category !== "Cakes" && (
           <p className="mt-2 line-clamp-3 text-sm leading-6 text-on-surface-variant">
             {product.description}
           </p>
