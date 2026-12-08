@@ -1,5 +1,6 @@
 import Link from "next/link";
 import CartLink from "@/components/cart/CartLink";
+import CustomerNavigation from "@/components/customer/CustomerNavigation";
 
 export default function CustomerLayout({
   children,
@@ -30,41 +31,7 @@ export default function CustomerLayout({
             </span>
           </Link>
 
-          <nav
-            aria-label="Main navigation"
-            className="hidden items-center gap-6 lg:flex"
-          >
-            <Link
-              href="/"
-              className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
-            >
-              Home
-            </Link>
-            <Link
-              href="/products"
-              className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
-            >
-              Menu
-            </Link>
-            <Link
-              href="/custom-order"
-              className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
-            >
-              Custom Orders
-            </Link>
-            <Link
-              href="/orders"
-              className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
-            >
-              Track Order
-            </Link>
-            <Link
-              href="/#our-story"
-              className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
-            >
-              Our Story
-            </Link>
-          </nav>
+          <CustomerNavigation />
 
           <div className="flex items-center gap-2">
             <CartLink />
@@ -74,51 +41,6 @@ export default function CustomerLayout({
             >
               Account
             </Link>
-            <details className="relative lg:hidden">
-              <summary
-                aria-label="Open menu"
-                className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full bg-surface-container-low"
-              >
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  menu
-                </span>
-              </summary>
-              <nav
-                aria-label="Mobile navigation"
-                className="absolute right-0 top-12 flex w-56 flex-col gap-1 rounded-xl border border-outline-variant bg-white p-3 shadow-lg"
-              >
-                <Link
-                  className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
-                  href="/"
-                >
-                  Home
-                </Link>
-                <Link
-                  className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
-                  href="/products"
-                >
-                  Menu
-                </Link>
-                <Link
-                  className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
-                  href="/custom-order"
-                >
-                  Custom Orders
-                </Link>
-                <Link
-                  className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
-                  href="/orders"
-                >
-                  Track Order
-                </Link>
-                <Link
-                  className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
-                  href="/login"
-                >
-                  Account
-                </Link>
-              </nav>
-            </details>
           </div>
         </div>
       </header>
