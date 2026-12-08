@@ -113,7 +113,7 @@ export default function ProductsPage() {
         </p>
         <div className="mt-2 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <h1 className="font-headline text-4xl font-bold text-on-surface sm:text-5xl">
+            <h1 className="font-headline text-3xl font-bold text-on-surface sm:text-4xl">
               Our Homemade Menu
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-7 text-on-surface-variant">
@@ -174,7 +174,7 @@ export default function ProductsPage() {
 
       <section aria-label="Available products">
         <div className="mb-6 flex items-center justify-between gap-3">
-          <h2 className="font-headline text-2xl font-semibold sm:text-3xl">
+          <h2 className="font-headline text-xl font-semibold sm:text-2xl">
             {activeCategory === "All Items" ? "Menu Favourites" : activeCategory}
           </h2>
           {!loading && (

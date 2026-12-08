@@ -16,35 +16,39 @@ interface FallbackFeaturedItem {
   availability: string;
   image: string;
   alt: string;
+  quoteOnly?: boolean;
 }
+
+const featuredProductSlugs = ["hot-dog", "red-velvet-cake", "puff-pastry-large-fish"];
 
 const fallbackFeatured: FallbackFeaturedItem[] = [
   {
-    id: "cutlets",
-    name: "Fish Cutlet · Large",
-    description: "A homemade large fish cutlet with a crisp golden coating.",
-    price: 100,
-    availability: "Order Ahead",
-    image: "/products/fish-cutlets.jpeg",
-    alt: "Homemade fish cutlets",
+    id: "hot-dog",
+    name: "Hot Dog",
+    description: "Jumbo sausage in a soft bun.",
+    price: 350,
+    availability: "Available Today",
+    image: "/products/hot-dog.jpg",
+    alt: "Homemade hot dogs with mustard and ketchup",
   },
   {
-    id: "chicken-sausage-pizza",
-    name: "Chicken & Sausage Pizza · Small",
-    description: "A small homemade pizza topped with chicken and sausage.",
-    price: 1250,
-    availability: "3 Days Notice",
-    image: "/products/chicken-pizza.jpeg",
-    alt: "Chicken and sausage pizza",
+    id: "red-velvet-cake",
+    name: "Red Velvet Cake",
+    description: "A made-to-order red velvet celebration cake. Request a quote for your preferred size and finish.",
+    price: 0,
+    availability: "Made to Order",
+    image: "/products/red-velvet-cake.jpeg",
+    alt: "Red velvet celebration cake",
+    quoteOnly: true,
   },
   {
-    id: "creamy-cheese-chicken-pasta",
-    name: "Creamy Cheese & Chicken Pasta",
-    description: "Creamy pasta with cheese and chicken, 100 g portion.",
-    price: 850,
-    availability: "Order Ahead",
-    image: "/products/creamy-chicken-pasta.jpeg",
-    alt: "Creamy cheese and chicken pasta",
+    id: "puff-pastry",
+    name: "Puff Pastry - Large Fish",
+    description: "Golden, flaky puff pastry with a savoury fish filling.",
+    price: 250,
+    availability: "Available Today",
+    image: "/products/puff-pastries.jpeg",
+    alt: "Homemade golden puff pastries",
   },
 ];
 
@@ -57,8 +61,11 @@ export default function KitchenFavourites() {
     let active = true;
     getAvailableProducts()
       .then((items) => {
-        if (active && items.length > 0) {
-          setLiveProducts(items.slice(0, 3));
+        const featured = featuredProductSlugs
+          .map((slug) => items.find((item) => item.slug === slug))
+          .filter((item): item is Product => Boolean(item));
+        if (active && featured.length === featuredProductSlugs.length) {
+          setLiveProducts(featured);
         }
       })
       .catch(() => {
@@ -80,84 +87,73 @@ export default function KitchenFavourites() {
 
   return (
     <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-      {liveProducts.length > 0
-        ? liveProducts.map((product) => (
-            <article
-              key={product.id}
-              className="flex h-full flex-col overflow-hidden rounded-2xl border border-outline-variant/50 bg-white shadow-sm"
-            >
-              <Link
-                href={`/products/${product.id}`}
-                aria-label={`View ${product.name} details`}
-                className="block overflow-hidden"
+      {liveProducts.length === 3
+        ? liveProducts.map((product) => {
+            const quoteOnly = product.isCustomizable && product.sellingPrice === 0;
+            return (
+              <article
+                key={product.id}
+                className="flex h-full flex-col overflow-hidden rounded-2xl border border-outline-variant/50 bg-white shadow-sm"
               >
-                {product.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={product.imageUrl}
-                    alt={product.name}
-                    className="h-52 w-full object-cover transition-transform duration-300 hover:scale-105 sm:h-56"
-                  />
-                ) : (
-                  <div className="flex h-52 items-center justify-center bg-surface-container text-primary/50 sm:h-56">
-                    <span
-                      className="material-symbols-outlined text-5xl"
-                      aria-hidden="true"
-                    >
-                      bakery_dining
-                    </span>
-                  </div>
-                )}
-              </Link>
-              <div className="flex flex-1 flex-col p-5">
                 <Link
                   href={`/products/${product.id}`}
-                  className="font-bold text-on-surface hover:text-primary"
+                  aria-label={`View ${product.name} details`}
+                  className="block overflow-hidden"
                 >
-                  {product.name}
+                  {product.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={product.imageUrl}
+                      alt={product.name}
+                      className="h-52 w-full object-cover transition-transform duration-300 hover:scale-105 sm:h-56"
+                    />
+                  ) : (
+                    <div className="flex h-52 items-center justify-center bg-surface-container text-primary/50 sm:h-56">
+                      <span className="material-symbols-outlined text-5xl" aria-hidden="true">bakery_dining</span>
+                    </div>
+                  )}
                 </Link>
-                {product.description && (
-                  <p className="mt-2 flex-1 text-sm leading-6 text-on-surface-variant">
-                    {product.description}
-                  </p>
-                )}
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <span className="font-bold tabular-nums text-primary">
-                    {formatLKR(product.sellingPrice)}
-                    <span className="ml-1 text-xs font-normal text-on-surface-variant">
-                      / {product.unit}
+                <div className="flex flex-1 flex-col p-5">
+                  <Link href={`/products/${product.id}`} className="font-bold text-on-surface hover:text-primary">
+                    {product.name}
+                  </Link>
+                  {product.description && (
+                    <p className="mt-2 flex-1 text-sm leading-6 text-on-surface-variant">{product.description}</p>
+                  )}
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="font-bold tabular-nums text-primary">
+                      {quoteOnly ? "Request a quotation" : <>{formatLKR(product.sellingPrice)}<span className="ml-1 text-xs font-normal text-on-surface-variant">/ {product.unit}</span></>}
                     </span>
-                  </span>
-                  <span className="rounded-full bg-secondary-container px-3 py-1 text-xs font-bold text-on-secondary-container">
-                    Made to order
-                  </span>
+                    <span className="rounded-full bg-secondary-container px-3 py-1 text-xs font-bold text-on-secondary-container">
+                      {quoteOnly ? "Made to Order" : "Available Today"}
+                    </span>
+                  </div>
+                  {quoteOnly ? (
+                    <Link href="/custom-order" className="mt-5 inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-container">
+                      Request Custom Order
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleAdd(product)}
+                      className="mt-5 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-container"
+                    >
+                      <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                        {addedId === product.id ? "check" : "add_shopping_cart"}
+                      </span>
+                      {addedId === product.id ? "Added to Cart" : "Add to Cart"}
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleAdd(product)}
-                  className="mt-5 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-container"
-                >
-                  <span
-                    className="material-symbols-outlined text-lg"
-                    aria-hidden="true"
-                  >
-                    {addedId === product.id ? "check" : "add_shopping_cart"}
-                  </span>
-                  {addedId === product.id ? "Added to Cart" : "Add to Cart"}
-                </button>
-              </div>
-            </article>
-          ))
+              </article>
+            );
+          })
         : fallbackFeatured.map((product) => (
             <article
               key={product.name}
               className="flex h-full flex-col overflow-hidden rounded-2xl border border-outline-variant/50 bg-white shadow-sm"
             >
-              <Link
-                href={`/products/${product.id}`}
-                aria-label={`View ${product.name} details`}
-                className="block overflow-hidden"
-              >
+              <Link href={`/products/${product.id}`} aria-label={`View ${product.name} details`} className="block overflow-hidden">
                 <Image
                   src={product.image}
                   alt={product.alt}
@@ -167,34 +163,26 @@ export default function KitchenFavourites() {
                 />
               </Link>
               <div className="flex flex-1 flex-col p-5">
-                <Link
-                  href={`/products/${product.id}`}
-                  className="font-bold text-on-surface hover:text-primary"
-                >
+                <Link href={`/products/${product.id}`} className="font-bold text-on-surface hover:text-primary">
                   {product.name}
                 </Link>
-                <p className="mt-2 flex-1 text-sm leading-6 text-on-surface-variant">
-                  {product.description}
-                </p>
+                <p className="mt-2 flex-1 text-sm leading-6 text-on-surface-variant">{product.description}</p>
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <span className="font-bold tabular-nums text-primary">
-                    {formatLKR(product.price)}
+                    {product.quoteOnly ? "Request a quotation" : formatLKR(product.price)}
                   </span>
                   <span className="rounded-full bg-secondary-container px-3 py-1 text-xs font-bold text-on-secondary-container">
                     {product.availability}
                   </span>
                 </div>
                 <Link
-                  href={`/products/${product.id}`}
+                  href={product.quoteOnly ? "/custom-order" : `/products/${product.id}`}
                   className="mt-5 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-container"
                 >
-                  <span
-                    className="material-symbols-outlined text-lg"
-                    aria-hidden="true"
-                  >
-                    restaurant_menu
+                  <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                    {product.quoteOnly ? "cake" : "restaurant_menu"}
                   </span>
-                  View in Menu
+                  {product.quoteOnly ? "Request Custom Order" : "View in Menu"}
                 </Link>
               </div>
             </article>

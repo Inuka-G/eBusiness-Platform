@@ -128,6 +128,7 @@ export default function ProductDetailClient() {
   if (product) {
     const lineTotal = product.sellingPrice * quantity;
     const isAvailable = product.isAvailable !== false;
+    const quoteOnly = product.isCustomizable && product.sellingPrice === 0;
 
     return (
       <div className="space-y-6 py-2">
@@ -190,10 +191,7 @@ export default function ProductDetailClient() {
                 {product.name}
               </h1>
               <p className="text-xl font-bold tabular-nums text-primary">
-                {formatLKR(product.sellingPrice)}
-                <span className="ml-1.5 text-sm font-normal text-on-surface-variant">
-                  / {product.unit}
-                </span>
+                {quoteOnly ? "Request a quotation" : <>{formatLKR(product.sellingPrice)}<span className="ml-1.5 text-sm font-normal text-on-surface-variant">/ {product.unit}</span></>}
               </p>
             </div>
 
@@ -203,7 +201,7 @@ export default function ProductDetailClient() {
               </p>
             )}
 
-            <div className="flex flex-col gap-4 border-t border-outline-variant/40 pt-5 sm:flex-row sm:items-center">
+            {!quoteOnly && <div className="flex flex-col gap-4 border-t border-outline-variant/40 pt-5 sm:flex-row sm:items-center">
               <div
                 role="group"
                 aria-label="Quantity selector"
@@ -273,7 +271,7 @@ export default function ProductDetailClient() {
                     : `Add to Cart · ${formatLKR(lineTotal)}`}
                 </span>
               </button>
-            </div>
+            </div>}
 
             {added && (
               <div className="flex items-center justify-between rounded-xl border border-secondary/30 bg-secondary-container/40 px-4 py-3 text-sm font-bold text-secondary">

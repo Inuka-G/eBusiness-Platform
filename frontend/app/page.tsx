@@ -223,13 +223,7 @@ export default function Home() {
       <main>
         <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-16">
           <div className="flex flex-col items-start gap-6">
-            <span className="inline-flex items-center gap-2 rounded-full bg-secondary-container px-3.5 py-2 text-xs font-bold text-on-secondary-container sm:text-sm">
-              <span className="material-symbols-outlined text-base" aria-hidden="true">
-                eco
-              </span>
-              Freshly prepared with care
-            </span>
-            <h1 className="max-w-xl font-headline text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+            <h1 className="hero-title-gradient max-w-xl font-headline text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
               Real food, made like family.
             </h1>
             <p className="max-w-xl text-base leading-7 text-on-surface-variant sm:text-lg">
@@ -446,7 +440,7 @@ export default function Home() {
               <div className="flex items-start gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container">
                   <span
-                    className="material-symbols-outlined"
+                    className="delivery-truck-glide material-symbols-outlined"
                     aria-hidden="true"
                   >
                     local_shipping
@@ -469,12 +463,15 @@ export default function Home() {
                   "Kadawatha",
                   "Kelaniya",
                   "Makola",
-                ].map((area) => (
+                ].map((area, index) => (
                   <span
                     key={area}
-                    className="inline-flex items-center gap-2 rounded-full border border-outline-variant bg-white px-3 py-2"
+                    className="group inline-flex items-center gap-2 rounded-full border border-outline-variant bg-white px-3 py-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-secondary/60 hover:shadow-sm"
                   >
-                    <span className="h-2 w-2 rounded-full bg-secondary" />
+                    <span
+                      className="delivery-area-dot h-2 w-2 rounded-full bg-secondary transition-transform duration-200 group-hover:scale-125"
+                      style={{ animationDelay: `${index * 220}ms` }}
+                    />
                     {area}
                   </span>
                 ))}
@@ -490,27 +487,32 @@ export default function Home() {
                 Loved by Neighbours
               </h2>
               <p className="mt-2 text-sm text-on-surface-variant">
-                A few words from our community.
+                Kind words from families around our neighbourhood.
               </p>
             </div>
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
               {[
-                "Freshly made favourites for tea time and family gatherings.",
-                "A custom cake made with care for a special celebration.",
-                "A comforting dinner pack, prepared just the way we like it.",
+                "The short eats were fresh and tasty, and everyone enjoyed them at our family tea.",
+                "Hasi made a lovely cake for our celebration and helped us choose a design that suited the occasion.",
+                "The dinner pack was generous and well prepared. It made planning a family meal easy.",
               ].map((review, index) => (
                 <article
                   key={review}
-                  className="flex flex-col justify-between gap-5 rounded-2xl border border-outline-variant/50 bg-white p-5 shadow-sm"
+                  className="flex min-h-56 flex-col justify-between gap-5 rounded-2xl border border-outline-variant/50 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
                 >
                   <p className="text-base leading-7 text-on-surface">
                     “{review}”
                   </p>
-                  <div className="border-t border-outline-variant/50 pt-3">
-                    <p className="text-sm font-bold">Sample customer feedback</p>
-                    <p className="mt-1 text-xs text-tertiary">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/50 pt-3">
+                    <div>
+                      <p className="text-sm font-bold">{["Kasaun Perera", "Heshi Dias", "Shevan Yenuk"][index]}</p>
+                      <p className="mt-1 text-xs text-tertiary">
+                        {["Kiribathgoda", "Dalugama", "Kadawatha"][index]}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-surface-container-low px-3 py-1 text-xs font-semibold text-tertiary">
                       {["Short Eats Platter", "Custom Cake", "Dinner Packs"][index]}
-                    </p>
+                    </span>
                   </div>
                 </article>
               ))}
@@ -559,8 +561,8 @@ export default function Home() {
           <div>
             <h3 className="text-sm font-bold">Get in touch</h3>
             <div className="mt-3 space-y-2 text-sm leading-6 text-white/75">
-              <p className="tabular-nums">+94 77 458 9210</p>
-              <p>hello@hasishomemade.lk</p>
+              <p className="tabular-nums"><a href="tel:+94774589210" className="transition-colors hover:text-white hover:underline">+94 77 458 9210</a></p>
+              <p><a href="mailto:hello@hasishomemade.lk" className="transition-colors hover:text-white hover:underline">hello@hasishomemade.lk</a></p>
               <p>No. 42, Temple Road, Dalugama, Kelaniya</p>
             </div>
           </div>
