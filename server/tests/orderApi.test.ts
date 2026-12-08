@@ -62,7 +62,14 @@ test("production order reads require authentication and order review stays unwir
     status: 401,
     body: { success: false, message: "Authentication required" },
   });
+test("the API router protects owner reads and customer checkout while leaving owner writes disabled", async () => {
+  for (const [method, path] of [["GET", "/orders"], ["GET", `/orders/${id}`], ["POST", "/orders"]]) {
+    assert.deepEqual(await request(apiRoutes, method, path), {
+      status: 401, body: { success: false, message: "Authentication required" },
+    });
+  }
   assert.deepEqual(await request(apiRoutes, "PATCH", `/orders/${id}/status`), { status: 404, body: null });
+  assert.deepEqual(await request(apiRoutes, "PATCH", `/orders/${id}/tracking`), { status: 404, body: null });
 });
 
 test("all order routes run authentication and active-owner authorization before controllers", async () => {

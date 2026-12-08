@@ -10,6 +10,7 @@
     "test": "node --test tests/cart-state.test.mjs"
   },
   "dependencies": {
+    "lucide-react": "^1.88.0",
     "firebase": "^13.4.0",
     "next": "16.5.0",
     "react": "19.3.1",

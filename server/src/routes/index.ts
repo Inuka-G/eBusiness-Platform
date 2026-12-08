@@ -1,7 +1,9 @@
 import { Router } from "express";
 import authRoutes from "./auth.routes.js";
 import financeRoutes from "./finance.routes.js";
+import inventoryRoutes from "./inventory.routes.js";
 import paymentRoutes from "./payment.routes.js";
+import quotationRoutes from "./quotation.routes.js";
 import orderRoutes from "./order.routes.js";
 import { createOrderRouter } from "./order.routes.js";
 import productRoutes from "./product.routes.js";
@@ -20,8 +22,10 @@ router.get("/health", (_req, res) => {
 
 router.use("/auth", authRoutes);
 router.use("/finance", financeRoutes);
+router.use("/inventory", inventoryRoutes);
 router.use("/payments", paymentRoutes);
 router.use("/orders", createOrderRouter(authenticate, requireRole("OWNER")));
+router.use("/quotations", quotationRoutes);
 router.use("/orders", orderRoutes);
 router.use("/products", productRoutes);
 

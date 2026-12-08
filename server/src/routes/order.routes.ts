@@ -18,7 +18,6 @@ const handleMalformedPath: ErrorRequestHandler = (error: unknown, _req, res, nex
   next(error);
 };
 
-// Owner order routes are mounted after verified authentication and owner authorization are available.
 export function createOrderRouter(
   ownerAuthenticate: RequestHandler,
   requireOwner: RequestHandler,
@@ -37,5 +36,8 @@ export function createOrderRouter(
 
 const customerOrderRouter = Router();
 customerOrderRouter.post("/", authenticate, requireRole("CUSTOMER"), submitStandardOrder);
+
+// Live owner writes require approved policies and transaction-aware integrations.
+customerOrderRouter.use(createOrderRouter(authenticate, requireRole("OWNER")));
 
 export default customerOrderRouter;
