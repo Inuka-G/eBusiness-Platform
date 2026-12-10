@@ -1,5 +1,6 @@
 import { Router } from "express";
 import authRoutes from "./auth.routes.js";
+import deliveryRoutes from "./delivery.routes.js";
 import financeRoutes from "./finance.routes.js";
 import inventoryRoutes from "./inventory.routes.js";
 import paymentRoutes from "./payment.routes.js";
@@ -22,6 +23,7 @@ router.get("/health", (_req, res) => {
 });
 
 router.use("/auth", authRoutes);
+router.use("/delivery", deliveryRoutes);
 router.use("/finance", financeRoutes);
 router.use("/inventory", inventoryRoutes);
 router.use("/payments", paymentRoutes);

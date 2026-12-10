@@ -1,5 +1,5 @@
-import { OrderWorkspace } from "@/components/admin/orders/OrderWorkspace";
+import AdminDeliveryManager from "@/components/admin/delivery/AdminDeliveryManager";
 
 export default function DeliveryPage() {
-  return <OrderWorkspace deliveryView />;
+  return <AdminDeliveryManager />;
 }

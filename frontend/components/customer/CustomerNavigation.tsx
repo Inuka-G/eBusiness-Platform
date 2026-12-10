@@ -11,6 +11,31 @@ const navigationItems = [
   { label: "Our Story", href: "/#our-story" },
 ] as const;
 
+export function CustomerNavigationFallback() {
+  return (
+    <>
+      <nav
+        aria-label="Main navigation"
+        className="relative hidden h-full items-center gap-6 lg:flex"
+      >
+        {navigationItems.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className="relative z-10 inline-flex h-full items-center px-1 text-sm font-bold text-on-surface-variant"
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+      <div
+        aria-hidden="true"
+        className="h-10 w-10 rounded-full bg-surface-container-low lg:hidden"
+      />
+    </>
+  );
+}
+
 export default function CustomerNavigation() {
   const pathname = usePathname();
   const navRef = useRef<HTMLElement>(null);
