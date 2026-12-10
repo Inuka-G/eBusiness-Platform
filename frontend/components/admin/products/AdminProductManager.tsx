@@ -277,22 +277,25 @@ export default function AdminProductManager() {
 
   return (
     <main className="min-h-screen min-w-0 bg-surface text-on-surface">
-      <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-outline-variant/50 bg-surface/95 px-4 py-3 backdrop-blur sm:px-6 lg:px-8">
-        <div>
-          <h1 className="font-headline text-2xl font-bold">Product Management</h1>
-          <p className="mt-0.5 text-sm text-on-surface-variant">Manage products shown in the customer menu.</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <button type="button" onClick={() => void importStarterMenu()} disabled={importing} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-2 text-sm font-bold text-on-surface transition hover:bg-surface-container-low disabled:opacity-60">
-            <span className="material-symbols-outlined text-lg" aria-hidden="true">{importing ? "progress_activity" : "playlist_add"}</span>{importing ? "Importing menu..." : "Import Supplied Menu"}
-          </button>
-          <button type="button" onClick={openCreateForm} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-bold text-white transition hover:bg-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-            <span className="material-symbols-outlined text-lg" aria-hidden="true">add</span>Add New Product
-          </button>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-6 sm:p-8 lg:p-10">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-headline text-3xl font-bold tracking-tight text-on-surface sm:text-4xl">
+              Product Management
+            </h1>
+            <p className="mt-2 text-sm text-on-surface-variant">
+              Manage products shown in the customer menu.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => void importStarterMenu()} disabled={importing} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-2 text-sm font-bold text-on-surface transition hover:bg-surface-container-low disabled:opacity-60">
+              <span className="material-symbols-outlined text-lg" aria-hidden="true">{importing ? "progress_activity" : "playlist_add"}</span>{importing ? "Importing menu..." : "Import Supplied Menu"}
+            </button>
+            <button type="button" onClick={openCreateForm} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-bold text-white transition hover:bg-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              <span className="material-symbols-outlined text-lg" aria-hidden="true">add</span>Add New Product
+            </button>
+          </div>
+        </header>
         {notice && <p role="status" className="rounded-lg border border-secondary/30 bg-secondary-container/50 px-4 py-3 text-sm font-semibold text-secondary">{notice}</p>}
         {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-error/30 bg-error-container/50 px-4 py-3 text-sm text-error"><span>{loadError}</span><button type="button" onClick={() => void loadProducts()} className="font-bold underline">Try again</button></div>}
 

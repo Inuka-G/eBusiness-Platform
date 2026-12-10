@@ -217,7 +217,11 @@ export async function reviewStandardOrder(
       return confirming
         ? { id, status: OrderStatus.CONFIRMED, confirmedAt: timestamp }
         : { id, status: OrderStatus.CANCELLED, cancelledAt: timestamp };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      maxWait: 10_000,
+      timeout: 30_000,
+    });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       throw new OrderReviewError(409, "Order review conflicted with another update");

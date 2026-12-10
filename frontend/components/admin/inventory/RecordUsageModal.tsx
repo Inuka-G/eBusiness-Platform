@@ -12,10 +12,12 @@ import type {
   CancelOrderStockResponse,
   DeductOrderUsageResponse,
   IngredientSummary,
+  InventoryOrderOption,
   ManualStockAdjustmentResponse,
   OrderReservationsResponse,
   StockBatchSummary,
 } from "@/types/inventory";
+import OrderSelector from "@/components/admin/inventory/OrderSelector";
 import {
   formatBatchCode,
   formatDate,
@@ -30,6 +32,8 @@ interface RecordUsageModalProps {
   open: boolean;
   ingredients: IngredientSummary[];
   batches?: StockBatchSummary[];
+  orders?: InventoryOrderOption[];
+  loadingOrders?: boolean;
   initialIngredientId?: string | null;
   onClose: () => void;
   onCompleted: (summaryMessage: string) => void;
@@ -40,6 +44,8 @@ type ModalTab = "manual" | "order-deduct" | "order-cancel";
 function RecordUsageModalInner({
   ingredients,
   batches = [],
+  orders = [],
+  loadingOrders = false,
   initialIngredientId,
   onClose,
   onCompleted,
@@ -190,12 +196,12 @@ function RecordUsageModalInner({
     }
   };
 
-  const handleLoadOrderForDeduct = async () => {
+  const handleLoadOrderForDeduct = async (overrideOrderId?: string) => {
     setError("");
     setDeductResult(null);
-    const trimmed = deductOrderId.trim();
+    const trimmed = (overrideOrderId ?? deductOrderId).trim();
     if (!trimmed) {
-      setError("Enter an Order ID first.");
+      setError("Select an order or enter an Order ID first.");
       return;
     }
 
@@ -286,12 +292,12 @@ function RecordUsageModalInner({
     }
   };
 
-  const handleLoadOrderForCancel = async () => {
+  const handleLoadOrderForCancel = async (overrideOrderId?: string) => {
     setError("");
     setCancelResult(null);
-    const trimmed = cancelOrderId.trim();
+    const trimmed = (overrideOrderId ?? cancelOrderId).trim();
     if (!trimmed) {
-      setError("Enter an Order ID first.");
+      setError("Select an order or enter an Order ID first.");
       return;
     }
 
@@ -674,14 +680,22 @@ function RecordUsageModalInner({
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1">
                   <label className="mb-1 block text-xs font-bold text-on-surface-variant">
-                    Order ID *
+                    Order *
                   </label>
-                  <input
-                    type="text"
+                  <OrderSelector
+                    orders={orders}
+                    loading={loadingOrders}
                     value={deductOrderId}
-                    onChange={(e) => setDeductOrderId(e.target.value)}
-                    placeholder="Paste Order ID (e.g. cm...)"
-                    className="w-full rounded-lg border border-outline-variant bg-surface px-3.5 py-2 font-admin-mono text-sm text-on-surface focus:border-primary focus:outline-none"
+                    onChange={setDeductOrderId}
+                    onSelectOrder={(order) =>
+                      void handleLoadOrderForDeduct(order.id)
+                    }
+                    preferredStatuses={[
+                      "IN_PREPARATION",
+                      "CONFIRMED",
+                      "READY_FOR_DELIVERY",
+                    ]}
+                    placeholder="Search order by # or customer, or paste ID..."
                   />
                 </div>
                 <button
@@ -849,14 +863,22 @@ function RecordUsageModalInner({
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1">
                   <label className="mb-1 block text-xs font-bold text-on-surface-variant">
-                    Cancelled Order ID *
+                    Cancelled Order *
                   </label>
-                  <input
-                    type="text"
+                  <OrderSelector
+                    orders={orders}
+                    loading={loadingOrders}
                     value={cancelOrderId}
-                    onChange={(e) => setCancelOrderId(e.target.value)}
-                    placeholder="Paste Order ID (e.g. cm...)"
-                    className="w-full rounded-lg border border-outline-variant bg-surface px-3.5 py-2 font-admin-mono text-sm text-on-surface focus:border-primary focus:outline-none"
+                    onChange={setCancelOrderId}
+                    onSelectOrder={(order) =>
+                      void handleLoadOrderForCancel(order.id)
+                    }
+                    preferredStatuses={[
+                      "CANCELLED",
+                      "CONFIRMED",
+                      "IN_PREPARATION",
+                    ]}
+                    placeholder="Search order by # or customer, or paste ID..."
                   />
                 </div>
                 <button
@@ -997,6 +1019,8 @@ export default function RecordUsageModal({
   open,
   ingredients,
   batches = [],
+  orders = [],
+  loadingOrders = false,
   initialIngredientId,
   onClose,
   onCompleted,
@@ -1007,6 +1031,8 @@ export default function RecordUsageModal({
       key={initialIngredientId ?? "default-usage"}
       ingredients={ingredients}
       batches={batches}
+      orders={orders}
+      loadingOrders={loadingOrders}
       initialIngredientId={initialIngredientId}
       onClose={onClose}
       onCompleted={onCompleted}

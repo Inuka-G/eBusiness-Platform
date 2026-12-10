@@ -64,19 +64,16 @@ function AdminLoginForm() {
 
   return (
     <div className="flex min-h-screen flex-col justify-between bg-surface px-4 py-8 sm:px-6">
-      <header className="mx-auto flex w-full max-w-md items-center justify-between">
-        <Link href="/" className="flex items-center gap-3">
+      <header className="mx-auto flex w-full max-w-2xl items-center justify-center">
+        <Link href="/" className="flex items-center gap-5">
           <img
             src="/images/logo.png"
             alt="Hasi's Home Made logo"
-            className="h-10 w-10 shrink-0 rounded-full object-cover"
+            className="h-16 w-16 shrink-0 rounded-full object-cover"
           />
           <span>
-            <span className="block font-headline text-xl font-bold text-on-surface">
+            <span className="block font-headline text-4xl font-extrabold tracking-tight text-on-surface sm:text-5xl">
               Hasi&apos;s Home Made
-            </span>
-            <span className="text-xs font-bold text-tertiary">
-              Kitchen Admin Portal
             </span>
           </span>
         </Link>

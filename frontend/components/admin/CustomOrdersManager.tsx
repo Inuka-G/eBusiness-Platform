@@ -70,8 +70,12 @@ export default function CustomOrdersManager() {
   return (
     <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
       <header className="mb-7">
-        <h1 className="mt-1 font-headline text-3xl font-bold">Customized Orders &amp; Quotations</h1>
-        <p className="mt-2 max-w-3xl text-sm text-on-surface-variant">Turn customer ideas into accurate, profitable quotations using live inventory prices.</p>
+        <h1 className="font-headline text-3xl font-bold tracking-tight text-on-surface sm:text-4xl">
+          Customized Orders &amp; Quotations
+        </h1>
+        <p className="mt-2 max-w-3xl text-sm text-on-surface-variant">
+          Turn customer ideas into accurate, profitable quotations using live inventory prices.
+        </p>
       </header>
 
       <div className="mb-6 grid gap-2 rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-4 text-center text-xs font-bold sm:grid-cols-6">

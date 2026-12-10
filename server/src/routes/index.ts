@@ -12,6 +12,7 @@ import productRoutes from "./product.routes.js";
 import reviewRoutes from "./review.routes.js";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireRole } from "../middleware/rbac.middleware.js";
+import { deductIngredientsOnConfirmInTx } from "../services/inventory.service.js";
 
 const router = Router();
 
@@ -46,6 +47,7 @@ router.use("/orders", createOrderRouter(authenticate, requireRole("OWNER"), {
         const todayStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
         return requestedDay >= todayStart ? "eligible" : "ineligible";
       },
+      reserveIngredients: deductIngredientsOnConfirmInTx,
     },
   },
 }));

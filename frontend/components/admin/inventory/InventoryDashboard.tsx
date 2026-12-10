@@ -5,6 +5,8 @@ import LowStockAlerts from "@/components/admin/LowStockAlerts";
 import AvailabilityAndReservePanel from "@/components/admin/inventory/AvailabilityAndReservePanel";
 import IngredientBatchesDrawer from "@/components/admin/inventory/IngredientBatchesDrawer";
 import IngredientModal from "@/components/admin/inventory/IngredientModal";
+import OrderInventoryCards from "@/components/admin/inventory/OrderInventoryCards";
+import ProductRecipeModal from "@/components/admin/inventory/ProductRecipeModal";
 import PurchaseBatchModal from "@/components/admin/inventory/PurchaseBatchModal";
 import RecordUsageModal from "@/components/admin/inventory/RecordUsageModal";
 import {
@@ -18,18 +20,27 @@ import { ApiError } from "@/lib/api/client";
 import {
   getIngredients,
   getLowStockAlerts,
+  getOrdersForInventory,
+  getOrdersInventoryTracking,
   getPurchaseBatches,
   getStockMovements,
 } from "@/lib/api/inventory";
 import type {
   IngredientSummary,
+  InventoryOrderOption,
   LowStockAlertsResponse,
+  OrderInventoryCard,
   StockBatchSummary,
   StockMovementItem,
   StockMovementType,
 } from "@/types/inventory";
 
-type PageTab = "overview" | "batches" | "fifo-reserve" | "movements";
+type PageTab =
+  | "overview"
+  | "batches"
+  | "order-deductions"
+  | "fifo-reserve"
+  | "movements";
 type StockFilter = "all" | "low" | "healthy";
 
 const MOVEMENT_BADGE_CLASSES: Record<StockMovementType, string> = {
@@ -50,6 +61,9 @@ export default function InventoryDashboard() {
     alerts: [],
   });
   const [movements, setMovements] = useState<StockMovementItem[]>([]);
+  const [orders, setOrders] = useState<InventoryOrderOption[]>([]);
+  const [trackedOrders, setTrackedOrders] = useState<OrderInventoryCard[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(true);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -84,6 +98,11 @@ export default function InventoryDashboard() {
   const [drawerIngredientId, setDrawerIngredientId] = useState<string | null>(
     null,
   );
+  const [recipeModalOpen, setRecipeModalOpen] = useState(false);
+  const [recipeInitialProductId, setRecipeInitialProductId] = useState<
+    string | null
+  >(null);
+  const [productRefreshKey, setProductRefreshKey] = useState(0);
 
   const fetchInventoryData = useCallback(
     async (options?: {
@@ -96,21 +115,26 @@ export default function InventoryDashboard() {
       const movIngId = options?.movIngredientId ?? movementIngredientFilter;
       const movType = options?.movType ?? movementTypeFilter;
 
-      const [ingList, batchList, alertsRes, movementList] = await Promise.all([
-        getIngredients(),
-        getPurchaseBatches({ includeDepleted: showDepleted }),
-        getLowStockAlerts(),
-        getStockMovements({
-          ingredientId: movIngId || undefined,
-          type: movType || undefined,
-          limit: 60,
-        }),
-      ]);
+      const [ingList, batchList, alertsRes, movementList, orderList, trackedList] =
+        await Promise.all([
+          getIngredients(),
+          getPurchaseBatches({ includeDepleted: showDepleted }),
+          getLowStockAlerts(),
+          getStockMovements({
+            ingredientId: movIngId || undefined,
+            type: movType || undefined,
+            limit: 60,
+          }),
+          getOrdersForInventory(50).catch(() => []),
+          getOrdersInventoryTracking().catch(() => []),
+        ]);
 
       setIngredients(ingList);
       setBatches(batchList);
       setAlertsData(alertsRes);
       setMovements(movementList);
+      setOrders(orderList);
+      setTrackedOrders(trackedList);
     },
     [includeDepletedBatches, movementIngredientFilter, movementTypeFilter],
   );
@@ -120,19 +144,23 @@ export default function InventoryDashboard() {
 
     const loadInitial = async () => {
       try {
-        const [ingList, batchList, alertsRes, movementList] = await Promise.all(
-          [
+        const [ingList, batchList, alertsRes, movementList, orderList, trackedList] =
+          await Promise.all([
             getIngredients(),
             getPurchaseBatches({ includeDepleted: false }),
             getLowStockAlerts(),
             getStockMovements({ limit: 60 }),
-          ],
-        );
+            getOrdersForInventory(50).catch(() => []),
+            getOrdersInventoryTracking().catch(() => []),
+          ]);
         if (!mounted) return;
         setIngredients(ingList);
         setBatches(batchList);
         setAlertsData(alertsRes);
         setMovements(movementList);
+        setOrders(orderList);
+        setTrackedOrders(trackedList);
+        setLoadingOrders(false);
         setError("");
       } catch (err) {
         if (!mounted) return;
@@ -141,6 +169,7 @@ export default function InventoryDashboard() {
             ? err.message
             : "Failed to load inventory data.",
         );
+        setLoadingOrders(false);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -279,54 +308,78 @@ export default function InventoryDashboard() {
     setIngredientModalOpen(true);
   };
 
+  const openProductRecipes = (productId: string | null = null) => {
+    setRecipeInitialProductId(productId);
+    setRecipeModalOpen(true);
+  };
+
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Stitch Sticky Header */}
-      <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-outline-variant/50 bg-surface px-4 lg:px-8">
-        <h1 className="font-headline text-[22px] font-semibold leading-7 text-on-surface">
-          Ingredient Inventory &amp; Batches
-        </h1>
+      <main className="flex flex-1 flex-col gap-6 p-6 sm:p-8 lg:p-10">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-headline text-3xl font-bold tracking-tight text-on-surface sm:text-4xl">
+              Ingredient Inventory &amp; Batches
+            </h1>
+            <p className="mt-2 text-sm text-on-surface-variant">
+              Manage ingredients, FIFO purchase batches, product recipes, and
+              order stock deductions.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={openNewIngredient}
-            className="hidden items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-sm font-bold text-on-surface transition-colors hover:bg-surface-container sm:inline-flex"
-          >
-            <span
-              className="material-symbols-outlined text-[18px]"
-              aria-hidden="true"
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={openNewIngredient}
+              className="hidden items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-sm font-bold text-on-surface transition-colors hover:bg-surface-container sm:inline-flex"
             >
-              add
-            </span>
-            New Ingredient
-          </button>
+              <span
+                className="material-symbols-outlined text-[18px]"
+                aria-hidden="true"
+              >
+                add
+              </span>
+              New Ingredient
+            </button>
 
-          <button
-            type="button"
-            onClick={() => openUsageFor(null)}
-            className="rounded-full border border-outline-variant bg-surface-container-low px-4 py-2 font-label text-sm font-bold text-primary transition-colors hover:bg-surface-container"
-          >
-            Record Usage
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openPurchaseFor(null)}
-            className="inline-flex items-center gap-1 rounded-full bg-primary px-5 py-2 font-label text-sm font-bold text-white transition-colors hover:bg-primary-container"
-          >
-            <span
-              className="material-symbols-outlined text-[18px]"
-              aria-hidden="true"
+            <button
+              type="button"
+              onClick={() => openProductRecipes(null)}
+              className="hidden items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-sm font-bold text-on-surface transition-colors hover:bg-surface-container sm:inline-flex"
             >
-              add
-            </span>
-            Add Purchase Batch
-          </button>
-        </div>
-      </header>
+              <span
+                className="material-symbols-outlined text-[18px]"
+                aria-hidden="true"
+              >
+                receipt_long
+              </span>
+              Product Recipes
+            </button>
 
-      <main className="flex flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <button
+              type="button"
+              onClick={() => openUsageFor(null)}
+              className="rounded-full border border-outline-variant bg-surface-container-low px-4 py-2 font-label text-sm font-bold text-primary transition-colors hover:bg-surface-container"
+            >
+              Record Usage
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openPurchaseFor(null)}
+              className="inline-flex items-center gap-1 rounded-full bg-primary px-5 py-2 font-label text-sm font-bold text-white transition-colors hover:bg-primary-container"
+            >
+              <span
+                className="material-symbols-outlined text-[18px]"
+                aria-hidden="true"
+              >
+                add
+              </span>
+              Add Purchase Batch
+            </button>
+          </div>
+        </header>
+
         {/* Feedback Banner */}
         {toast && (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-secondary/40 bg-secondary-container/60 px-4 py-3 text-sm font-bold text-[#536647]">
@@ -409,6 +462,11 @@ export default function InventoryDashboard() {
               [
                 { id: "overview", label: "Inventory & Batches", icon: "inventory_2" },
                 { id: "batches", label: "FIFO Purchase Batches", icon: "layers" },
+                {
+                  id: "order-deductions",
+                  label: `Order Deductions (${trackedOrders.length})`,
+                  icon: "receipt",
+                },
                 {
                   id: "fifo-reserve",
                   label: "FIFO Cost & Reservations",
@@ -803,10 +861,23 @@ export default function InventoryDashboard() {
               </div>
             )}
 
+            {/* Tab 2b: Order Ingredient Deduction Cards */}
+            {activeTab === "order-deductions" && (
+              <OrderInventoryCards
+                orders={trackedOrders}
+                loading={loadingOrders}
+                onRefresh={() => void refreshAll()}
+              />
+            )}
+
             {/* Tab 3: FIFO Cost & Reservations */}
             {activeTab === "fifo-reserve" && (
               <AvailabilityAndReservePanel
                 ingredients={ingredients}
+                orders={orders}
+                loadingOrders={loadingOrders}
+                productRefreshKey={productRefreshKey}
+                onOpenProductRecipes={(pid) => openProductRecipes(pid ?? null)}
                 onReserved={(res) => {
                   void refreshAll(
                     `Reserved FIFO batches for Order #${res.orderNumber}.`,
@@ -981,10 +1052,26 @@ export default function InventoryDashboard() {
         open={usageModalOpen}
         ingredients={ingredients}
         batches={batches}
+        orders={orders}
+        loadingOrders={loadingOrders}
         initialIngredientId={usageIngredientId}
         onClose={() => setUsageModalOpen(false)}
         onCompleted={(message) => {
           void refreshAll(message);
+        }}
+      />
+
+      <ProductRecipeModal
+        open={recipeModalOpen}
+        ingredients={ingredients}
+        initialProductId={recipeInitialProductId}
+        onClose={() => setRecipeModalOpen(false)}
+        onSaved={(recipe) => {
+          setRecipeModalOpen(false);
+          setProductRefreshKey((prev) => prev + 1);
+          setToast(
+            `Saved recipe for '${recipe.product.name}' (${recipe.items.length} ingredient(s)).`,
+          );
         }}
       />
 

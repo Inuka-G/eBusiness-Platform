@@ -20,17 +20,26 @@ import {
   adjustStockForCancelledOrder,
   checkStockAvailability,
   createIngredient,
+  createInventoryOrderAdapters,
   deductActualUsageForOrder,
   getIngredientBatches,
   getIngredientById,
   getLowStockAlerts,
+  getOrderInventoryDetail,
   getOrderReservations,
+  getProductRecipe,
+  listIngredients,
+  listOrdersWithInventoryTracking,
   listStockMovements,
   previewFifoAllocation,
   recordManualStockAdjustment,
   recordStockPurchase,
   reserveStockForOrder,
+  saveProductRecipe,
 } from "../src/services/inventory.service.js";
+import { cancelOrder } from "../src/services/orderCancellation.service.js";
+import { advanceOrder } from "../src/services/orderLifecycle.service.js";
+import { OrderReviewError, reviewStandardOrder } from "../src/services/orderReview.service.js";
 
 const makeMockBatch = (
   overrides: Partial<StockPurchaseWithIngredient> = {},
@@ -272,6 +281,7 @@ test("end-to-end FIFO inventory lifecycle against Supabase", async (t) => {
   const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const createdIngredientIds: string[] = [];
   const createdOrderIds: string[] = [];
+  const createdProductIds: string[] = [];
   const createdUserIds: string[] = [];
 
   try {
@@ -538,6 +548,283 @@ test("end-to-end FIFO inventory lifecycle against Supabase", async (t) => {
     assert.ok(movementTypes.has("RELEASE_RESERVATION"));
     assert.ok(movementTypes.has("WASTAGE"));
     assert.ok(movementTypes.has("ADJUSTMENT"));
+
+    // 11. Product recipe configuration + Member 4/6 transactional adapters
+    const testProduct = await prisma.product.create({
+      data: {
+        name: `Test Sponge Cake ${suffix}`,
+        slug: `test-sponge-cake-${suffix}`,
+        category: "Cakes",
+        unit: "cake",
+        sellingPrice: 2500,
+        estimatedCost: 0,
+        isAvailable: true,
+      },
+    });
+    createdProductIds.push(testProduct.id);
+
+    const savedRecipe = await saveProductRecipe(testProduct.id, {
+      items: [
+        {
+          ingredientId: flour.id,
+          quantity: 100,
+          notes: "100g flour per cake",
+        },
+      ],
+    });
+    assert.equal(savedRecipe.items.length, 1);
+    assert.equal(savedRecipe.estimatedUnitIngredientCost, 40); // 100g * 0.40
+
+    const loadedRecipe = await getProductRecipe(testProduct.id);
+    assert.equal(loadedRecipe.product.estimatedCost, 40);
+
+    const recipeAvail = await checkStockAvailability({
+      productId: testProduct.id,
+      productQuantity: 2,
+    });
+    assert.equal(recipeAvail.isAllSufficient, true);
+    assert.equal(recipeAvail.items[0].requiredQuantity, 200);
+
+    const adapters = createInventoryOrderAdapters();
+    const liveDb: Pick<typeof prisma, "$transaction"> = {
+      $transaction: ((
+        arg: Parameters<typeof prisma.$transaction>[0],
+        options?: Parameters<typeof prisma.$transaction>[1],
+      ) =>
+        prisma.$transaction(arg as never, {
+          ...(typeof options === "object" && options !== null ? options : {}),
+          maxWait: 15_000,
+          timeout: 30_000,
+        })) as typeof prisma.$transaction,
+    };
+
+    // Insufficient stock during confirmation must fail with 409 and leave order PENDING_REVIEW
+    const orderTooBig = await prisma.order.create({
+      data: {
+        orderNumber: `ORD-BIG-${suffix}`,
+        customerId: testUser.id,
+        orderType: "STANDARD",
+        status: "PENDING_REVIEW",
+        totalAmount: 25000,
+        items: {
+          create: {
+            productId: testProduct.id,
+            itemName: testProduct.name,
+            quantity: 10, // requires 1000g, only 450g available
+            unitPrice: 2500,
+            subtotal: 25000,
+          },
+        },
+      },
+    });
+    createdOrderIds.push(orderTooBig.id);
+
+    await assert.rejects(
+      () =>
+        reviewStandardOrder(
+          orderTooBig.id,
+          { action: "confirm", expectedStatus: "PENDING_REVIEW" },
+          testUser.id,
+          {
+            confirmation: {
+              paymentWorkflow: "payment-first",
+              checkDeliveryDate: async () => "eligible",
+              checkPayment: async () => "eligible",
+              reserveIngredients: adapters.reserveIngredients,
+            },
+          },
+          liveDb,
+        ),
+      (err: unknown) => err instanceof OrderReviewError && err.status === 409,
+    );
+
+    // Order E: Confirm -> Advance to IN_PREPARATION -> Advance to READY_FOR_DELIVERY
+    const orderE = await prisma.order.create({
+      data: {
+        orderNumber: `ORD-E-${suffix}`,
+        customerId: testUser.id,
+        orderType: "STANDARD",
+        status: "PENDING_REVIEW",
+        deliveryMethod: "PICKUP",
+        totalAmount: 5000,
+        items: {
+          create: {
+            productId: testProduct.id,
+            itemName: testProduct.name,
+            quantity: 2, // requires 200g
+            unitPrice: 2500,
+            subtotal: 5000,
+          },
+        },
+      },
+    });
+    createdOrderIds.push(orderE.id);
+
+    const confirmedE = await reviewStandardOrder(
+      orderE.id,
+      { action: "confirm", expectedStatus: "PENDING_REVIEW" },
+      testUser.id,
+      {
+        confirmation: {
+          paymentWorkflow: "payment-first",
+          checkDeliveryDate: async () => "eligible",
+          checkPayment: async () => "eligible",
+          reserveIngredients: adapters.reserveIngredients,
+        },
+      },
+      liveDb,
+    );
+    assert.equal(confirmedE.status, "CONFIRMED");
+
+    const afterConfirmFlour = await getIngredientById(flour.id);
+    assert.equal(afterConfirmFlour.reservedStock, 200);
+    assert.equal(afterConfirmFlour.availableStock, 250);
+
+    await advanceOrder(
+      orderE.id,
+      {
+        action: "advance",
+        expectedStatus: "CONFIRMED",
+        targetStatus: "IN_PREPARATION",
+      },
+      testUser.id,
+      { verifyReservation: adapters.verifyReservation },
+      liveDb,
+    );
+
+    await advanceOrder(
+      orderE.id,
+      {
+        action: "advance",
+        expectedStatus: "IN_PREPARATION",
+        targetStatus: "READY_FOR_DELIVERY",
+      },
+      testUser.id,
+      {
+        readiness: { preparedAt: "on-readiness", usage: "required" },
+        finalizeOrVerifyUsage: adapters.finalizeOrVerifyUsage,
+      },
+      liveDb,
+    );
+
+    const afterReadyFlour = await getIngredientById(flour.id);
+    assert.equal(afterReadyFlour.reservedStock, 0);
+    assert.equal(afterReadyFlour.currentStock, 250);
+
+    // Order F: Confirm -> Cancel releases reserved stock automatically
+    const orderF = await prisma.order.create({
+      data: {
+        orderNumber: `ORD-F-${suffix}`,
+        customerId: testUser.id,
+        orderType: "STANDARD",
+        status: "PENDING_REVIEW",
+        totalAmount: 2500,
+        items: {
+          create: {
+            productId: testProduct.id,
+            itemName: testProduct.name,
+            quantity: 1, // requires 100g
+            unitPrice: 2500,
+            subtotal: 2500,
+          },
+        },
+      },
+    });
+    createdOrderIds.push(orderF.id);
+
+    await reviewStandardOrder(
+      orderF.id,
+      { action: "confirm", expectedStatus: "PENDING_REVIEW" },
+      testUser.id,
+      {
+        confirmation: {
+          paymentWorkflow: "payment-first",
+          checkDeliveryDate: async () => "eligible",
+          checkPayment: async () => "eligible",
+          reserveIngredients: adapters.reserveIngredients,
+        },
+      },
+      liveDb,
+    );
+    assert.equal((await getIngredientById(flour.id)).availableStock, 150);
+
+    const cancelledF = await cancelOrder(
+      orderF.id,
+      {
+        action: "cancel",
+        expectedStatus: "CONFIRMED",
+        reason: "Customer cancelled",
+      },
+      testUser.id,
+      {
+        policy: { STANDARD: ["CONFIRMED"] },
+        assessRefund: async () => "not-required",
+        releaseUnusedReservation: adapters.releaseUnusedReservation,
+      },
+      liveDb,
+    );
+    assert.equal(cancelledF.status, "CANCELLED");
+    assert.equal((await getIngredientById(flour.id)).reservedStock, 0);
+    assert.equal((await getIngredientById(flour.id)).availableStock, 250);
+
+    // 12. Order G: Option A immediate FIFO deduction on order confirmation + Order Tracking cards & detail
+    const orderG = await prisma.order.create({
+      data: {
+        orderNumber: `ORD-G-${suffix}`,
+        customerId: testUser.id,
+        orderType: "STANDARD",
+        status: "PENDING_REVIEW",
+        totalAmount: 2500,
+        items: {
+          create: {
+            productId: testProduct.id,
+            itemName: testProduct.name,
+            quantity: 1, // requires 100g flour @ 0.40 = 40 LKR
+            unitPrice: 2500,
+            subtotal: 2500,
+          },
+        },
+      },
+    });
+    createdOrderIds.push(orderG.id);
+
+    const confirmedG = await reviewStandardOrder(
+      orderG.id,
+      { action: "confirm", expectedStatus: "PENDING_REVIEW" },
+      testUser.id,
+      {
+        confirmation: {
+          paymentWorkflow: "owner-confirmation-first",
+          checkDeliveryDate: async () => "eligible",
+          reserveIngredients: adapters.deductOnConfirm,
+        },
+      },
+      liveDb,
+    );
+    assert.equal(confirmedG.status, "CONFIRMED");
+
+    const afterImmediateFlour = await getIngredientById(flour.id);
+    assert.equal(afterImmediateFlour.currentStock, 150);
+    assert.equal(afterImmediateFlour.availableStock, 150);
+    assert.equal(afterImmediateFlour.reservedStock, 0);
+
+    const trackingCards = await listOrdersWithInventoryTracking();
+    const cardG = trackingCards.find((card) => card.orderId === orderG.id);
+    assert.ok(cardG);
+    assert.equal(cardG.inventoryStatus, "DEDUCTED");
+    assert.equal(cardG.ingredients.length, 1);
+    assert.equal(cardG.ingredients[0].deductedQuantity, 100);
+    assert.equal(cardG.totalIngredientCost, 40);
+
+    const detailG = await getOrderInventoryDetail(orderG.id);
+    assert.equal(detailG.order.orderNumber, `ORD-G-${suffix}`);
+    assert.equal(detailG.order.actualCost, 40);
+    assert.equal(detailG.items.length, 1);
+    assert.equal(detailG.usages.length, 1);
+    assert.equal(detailG.usages[0].isDeducted, true);
+    assert.equal(detailG.usages[0].batchReservations[0].status, "DEDUCTED");
+    assert.equal(detailG.movements.length, 1);
+    assert.equal(detailG.movements[0].type, "DEDUCT_USAGE");
   } finally {
     if (createdIngredientIds.length > 0 || createdOrderIds.length > 0) {
       await prisma.stockMovement.deleteMany({
@@ -559,6 +846,20 @@ test("end-to-end FIFO inventory lifecycle against Supabase", async (t) => {
       });
       await prisma.orderIngredientUsage.deleteMany({
         where: { orderId: { in: createdOrderIds } },
+      });
+      await prisma.orderStatusHistory.deleteMany({
+        where: { orderId: { in: createdOrderIds } },
+      });
+      await prisma.orderItem.deleteMany({
+        where: { orderId: { in: createdOrderIds } },
+      });
+    }
+    if (createdProductIds.length > 0) {
+      await prisma.recipeItem.deleteMany({
+        where: { productId: { in: createdProductIds } },
+      });
+      await prisma.product.deleteMany({
+        where: { id: { in: createdProductIds } },
       });
     }
     if (createdIngredientIds.length > 0) {
