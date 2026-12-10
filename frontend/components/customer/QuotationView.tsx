@@ -46,13 +46,7 @@ export default function QuotationView({ order, onUpdated }: { order: CustomOrder
       {!quotation && <p className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">The owner is reviewing ingredients and costs. Your quotation will appear here.</p>}
       {quotation && (
         <div className="mt-5">
-          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-            <div className="rounded-lg bg-surface-container-low p-3"><span className="block text-xs text-on-surface-variant">Ingredients</span><b>{formatLKR(quotation.ingredientsCost)}</b></div>
-            <div className="rounded-lg bg-surface-container-low p-3"><span className="block text-xs text-on-surface-variant">Labour + expenses</span><b>{formatLKR(quotation.labourCost + quotation.additionalExpenses)}</b></div>
-            <div className="rounded-lg bg-surface-container-low p-3"><span className="block text-xs text-on-surface-variant">Profit margin</span><b>{formatLKR(quotation.profitMarginAmount)}</b></div>
-            <div className="rounded-lg bg-surface-container-low p-3"><span className="block text-xs text-on-surface-variant">Delivery</span><b>{formatLKR(quotation.deliveryFee)}</b></div>
-          </div>
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-3 rounded-xl bg-primary p-4 text-white">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl bg-primary p-4 text-white">
             <div><span className="text-xs opacity-80">Total quoted price</span><p className="text-2xl font-bold">{formatLKR(quotation.totalQuotedPrice)}</p></div>
             <div className="text-right"><span className="text-xs opacity-80">50% advance after acceptance</span><p className="text-xl font-bold">{formatLKR(quotation.advancePayment)}</p></div>
           </div>
