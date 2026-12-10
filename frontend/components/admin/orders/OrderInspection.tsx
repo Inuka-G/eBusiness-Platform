@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { WhatsAppMessageLink } from "@/components/admin/WhatsAppMessageLink";
+import { orderUpdateMessage, trackingMessage } from "@/lib/notifications/whatsapp";
 import type { OrderDetails } from "@/types/order";
 import { OrderStatusBadge, ReadError } from "./OrderQueue";
 import { OrderActions, type OrderAction } from "./OrderActions";
@@ -46,6 +48,10 @@ function InspectionDetails({ order, deliveryView, interactions }: {
   const actions = <OrderActions order={order} deliveryView={deliveryView} demoMode={interactions.demoMode}
     busy={interactions.busy} onAction={interactions.onAction} />;
   const trackingHref = safeTrackingHref(order.pickMeTrackingUrl);
+  const tracking = order.deliveryMethod === "PICKME_FLASH" && order.status === "OUT_FOR_DELIVERY" && trackingHref
+    ? trackingMessage(order.orderNumber, trackingHref)
+    : null;
+  const notification = tracking ?? orderUpdateMessage(order);
   const amounts = [
     ["Subtotal", order.subtotal], ["Discount", order.discountAmount],
     ["Delivery fee", order.deliveryFee], ["Total", order.totalAmount],
@@ -99,6 +105,15 @@ function InspectionDetails({ order, deliveryView, interactions }: {
       {showTrackingForm && (
         <PickMeTrackingForm order={order} draft={interactions.trackingDraft} demoMode={interactions.demoMode}
           busy={interactions.busy} onChange={interactions.onTrackingChange} onSave={interactions.onTrackingSave} />
+      )}
+      {!interactions.demoMode && notification && (
+        <Section title="Customer notification">
+          <WhatsAppMessageLink
+            phone={order.customer.phone}
+            message={notification}
+            label={tracking ? "Send tracking via WhatsApp" : "Send via WhatsApp"}
+          />
+        </Section>
       )}
       {deliveryView && actions}
       <Section title="Order items">
