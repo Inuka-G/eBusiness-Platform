@@ -19,6 +19,7 @@ import {
 import type { AuthenticatedUser } from "../types/express.js";
 import logger from "../utils/logger.js";
 import type {
+  ConfirmClientPaymentInput,
   CreatePaymentInput,
   PayHereNotifyInput,
 } from "../validators/payment.validator.js";
@@ -546,6 +547,97 @@ export const createPayHereService = (
     };
   };
 
+  const confirmClientPayment = async (
+    user: AuthenticatedUser,
+    input: ConfirmClientPaymentInput,
+  ): Promise<OrderPaymentStatusResult> => {
+    ensureConfigured();
+
+    if (!deps.config.sandbox && Boolean(deps.config.backendPublicUrl)) {
+      throw new PayHereServiceError(
+        403,
+        "Direct client payment confirmation is disabled when live PayHere webhook verification is active",
+      );
+    }
+
+    const order = await deps.findOrderById(input.orderId);
+    if (!order) {
+      throw new PayHereServiceError(404, "Order not found");
+    }
+
+    assertOrderAccess(user, order);
+
+    if (order.status === "CANCELLED") {
+      throw new PayHereServiceError(
+        400,
+        "Cannot confirm payment for a cancelled order",
+      );
+    }
+
+    const alreadyPaid = order.payments.some((p) => p.status === "PAID");
+    if (alreadyPaid) {
+      return getOrderPaymentStatus(user, order.id);
+    }
+
+    const sandboxDemoOrder =
+      deps.config.sandbox && order.orderNumber.startsWith("ORD-DEMO-");
+    if (order.status !== "CONFIRMED" && !sandboxDemoOrder) {
+      throw new PayHereServiceError(
+        409,
+        "Payment is available after Hasi confirms your order.",
+      );
+    }
+
+    const pendingPayment = input.paymentId
+      ? order.payments.find(
+          (p) =>
+            p.id === input.paymentId &&
+            p.orderId === order.id &&
+            p.provider === "PAYHERE" &&
+            p.status === "PENDING",
+        )
+      : order.payments.find(
+          (p) => p.provider === "PAYHERE" && p.status === "PENDING",
+        );
+
+    if (!pendingPayment) {
+      throw new PayHereServiceError(
+        409,
+        "No pending PayHere payment session was found for this order",
+      );
+    }
+
+    const totalAmount = computeAuthoritativeOrderTotal(order);
+    const payherePaymentId = `PH-CONFIRMED-${crypto
+      .randomBytes(6)
+      .toString("hex")
+      .toUpperCase()}`;
+
+    const result = await deps.applyNotification({
+      orderId: order.id,
+      orderCurrentStatus: order.status,
+      orderConfirmedAt: order.confirmedAt,
+      payherePaymentId,
+      amount: totalAmount,
+      currency: DEFAULT_CURRENCY,
+      status: "PAID",
+      statusCode: 2,
+      statusMessage: "Payment confirmed via PayHere checkout",
+      paymentMethodLabel: "ONLINE",
+      customPaymentId: pendingPayment.id,
+    });
+
+    logger.info("payhere.confirmClient", "Confirmed PayHere payment directly from checkout completion", {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      paymentId: result.payment.id,
+      payherePaymentId,
+      orderConfirmed: result.orderConfirmed,
+    });
+
+    return getOrderPaymentStatus(user, order.id);
+  };
+
   const getOrderPaymentStatus = async (
     user: AuthenticatedUser,
     orderId: string,
@@ -667,6 +759,7 @@ export const createPayHereService = (
   return {
     createPaymentSession,
     handleNotification,
+    confirmClientPayment,
     getOrderPaymentStatus,
     listCustomerOrdersForCheckout,
     createSandboxDemoOrder,

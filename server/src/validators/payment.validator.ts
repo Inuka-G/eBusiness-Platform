@@ -9,6 +9,11 @@ export interface CreatePaymentInput {
   country?: string;
 }
 
+export interface ConfirmClientPaymentInput {
+  orderId: string;
+  paymentId?: string;
+}
+
 export interface PayHereNotifyInput {
   merchant_id: string;
   order_id: string;
@@ -133,6 +138,20 @@ export const validatePayHereNotifyInput = (
 
 export const validateOrderIdParam = (orderId: unknown): string => {
   return readRequiredString(orderId, "orderId");
+};
+
+export const validateConfirmClientPaymentInput = (
+  body: unknown,
+): ConfirmClientPaymentInput => {
+  if (!body || typeof body !== "object") {
+    throw new PaymentValidationError("Request body must be a JSON object");
+  }
+
+  const raw = body as Record<string, unknown>;
+  return {
+    orderId: readRequiredString(raw.orderId, "orderId"),
+    paymentId: readOptionalString(raw.paymentId),
+  };
 };
 
 const VALID_PAYMENT_STATUSES = [

@@ -2,6 +2,7 @@ import { apiRequest } from "@/lib/api/client";
 import type {
   AdminPaymentsQuery,
   AdminPaymentsResponse,
+  ConfirmClientPaymentRequest,
   CreatePaymentSessionRequest,
   CreatePaymentSessionResponse,
   CustomerCheckoutOrderSummary,
@@ -12,6 +13,15 @@ export const createPaymentSession = (
   payload: CreatePaymentSessionRequest,
 ): Promise<CreatePaymentSessionResponse> => {
   return apiRequest<CreatePaymentSessionResponse>("/payments/create", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+};
+
+export const confirmClientPayment = (
+  payload: ConfirmClientPaymentRequest,
+): Promise<OrderPaymentStatusResponse> => {
+  return apiRequest<OrderPaymentStatusResponse>("/payments/confirm", {
     method: "POST",
     body: JSON.stringify(payload),
   });

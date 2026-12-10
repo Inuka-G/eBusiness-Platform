@@ -66,7 +66,13 @@ interface TestHarness {
   confirmationHistoryCount: Map<string, number>;
 }
 
-const createHarness = (initialOrder?: Partial<OrderForPayment>): TestHarness => {
+const createHarness = (
+  initialOrder?: Partial<OrderForPayment>,
+  configOverrides?: Partial<{
+    sandbox: boolean;
+    backendPublicUrl: string;
+  }>,
+): TestHarness => {
   const orders = new Map<string, OrderForPayment>();
   const payments = new Map<string, PaymentRecord>();
   const confirmationHistoryCount = new Map<string, number>();
@@ -126,9 +132,10 @@ const createHarness = (initialOrder?: Partial<OrderForPayment>): TestHarness => 
     config: {
       merchantId: TEST_MERCHANT_ID,
       merchantSecret: TEST_MERCHANT_SECRET,
-      sandbox: true,
+      sandbox: configOverrides?.sandbox ?? true,
       frontendUrl: "http://localhost:3000",
-      backendPublicUrl: "https://sandbox-tunnel.example.com",
+      backendPublicUrl:
+        configOverrides?.backendPublicUrl ?? "https://sandbox-tunnel.example.com",
       port: 5050,
     },
     findOrderById: async (orderId: string) => {
@@ -987,4 +994,112 @@ test("Admin payments endpoint enforces OWNER role, validates query params, and r
     page: 1,
     pageSize: 25,
   });
+});
+
+test("Client confirmation bypasses local webhook wait and marks pending payment PAID when BACKEND_PUBLIC_URL is empty", async () => {
+  const { orders, controller } = createHarness(
+    {
+      id: "ord_demo_local",
+      orderNumber: "ORD-DEMO-999111",
+      status: "PENDING_REVIEW",
+      confirmedAt: null,
+    },
+    { sandbox: true, backendPublicUrl: "" },
+  );
+  const customer = makeUser();
+
+  const createRes = makeMockRes();
+  await controller.createPayment(
+    { user: customer, body: { orderId: "ord_demo_local" } } as unknown as Request,
+    createRes,
+  );
+  assert.equal(createRes.statusCode, 200);
+  const paymentId = (createRes.body as { data: { paymentId: string } }).data.paymentId;
+
+  const confirmRes = makeMockRes();
+  await controller.confirmClientPayment(
+    {
+      user: customer,
+      body: { orderId: "ord_demo_local", paymentId },
+    } as unknown as Request,
+    confirmRes,
+  );
+  assert.equal(confirmRes.statusCode, 200);
+  const confirmData = (
+    confirmRes.body as {
+      data: {
+        paymentStatus: PaymentStatus;
+        hasPaid: boolean;
+        orderStatus: OrderStatus;
+        notifyUrlConfigured: boolean;
+        payment: { payherePaymentId: string };
+      };
+    }
+  ).data;
+  assert.equal(confirmData.paymentStatus, "PAID");
+  assert.equal(confirmData.hasPaid, true);
+  assert.equal(confirmData.orderStatus, "CONFIRMED");
+  assert.equal(confirmData.notifyUrlConfigured, false);
+  assert.match(confirmData.payment.payherePaymentId, /^PH-CONFIRMED-/);
+  assert.equal(orders.get("ord_demo_local")?.status, "CONFIRMED");
+
+  // Idempotent repeat call remains PAID
+  const repeatRes = makeMockRes();
+  await controller.confirmClientPayment(
+    {
+      user: customer,
+      body: { orderId: "ord_demo_local", paymentId },
+    } as unknown as Request,
+    repeatRes,
+  );
+  assert.equal(repeatRes.statusCode, 200);
+  assert.equal(
+    (repeatRes.body as { data: { paymentStatus: PaymentStatus; hasPaid: boolean } }).data.paymentStatus,
+    "PAID",
+  );
+});
+
+test("Client confirmation enforces auth, pending session check, and live-mode webhook protection", async () => {
+  const customer = makeUser();
+  const otherCustomer = makeUser({ id: "cust_other", authId: "firebase_other" });
+
+  // Unauthenticated -> 401
+  const { controller: localController } = createHarness(undefined, {
+    sandbox: true,
+    backendPublicUrl: "",
+  });
+  const unauthRes = makeMockRes();
+  await localController.confirmClientPayment(
+    { body: { orderId: "ord_1001" } } as unknown as Request,
+    unauthRes,
+  );
+  assert.equal(unauthRes.statusCode, 401);
+
+  // Other customer -> 403
+  const forbiddenRes = makeMockRes();
+  await localController.confirmClientPayment(
+    { user: otherCustomer, body: { orderId: "ord_1001" } } as unknown as Request,
+    forbiddenRes,
+  );
+  assert.equal(forbiddenRes.statusCode, 403);
+
+  // No pending payment -> 409
+  const noSessionRes = makeMockRes();
+  await localController.confirmClientPayment(
+    { user: customer, body: { orderId: "ord_1001" } } as unknown as Request,
+    noSessionRes,
+  );
+  assert.equal(noSessionRes.statusCode, 409);
+
+  // Live production with webhook configured -> 403
+  const { controller: liveController } = createHarness(undefined, {
+    sandbox: false,
+    backendPublicUrl: "https://api.example.com",
+  });
+  const liveRes = makeMockRes();
+  await liveController.confirmClientPayment(
+    { user: customer, body: { orderId: "ord_1001" } } as unknown as Request,
+    liveRes,
+  );
+  assert.equal(liveRes.statusCode, 403);
 });

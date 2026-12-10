@@ -48,6 +48,11 @@ export interface CreatePaymentSessionRequest {
   country?: string;
 }
 
+export interface ConfirmClientPaymentRequest {
+  orderId: string;
+  paymentId?: string;
+}
+
 export interface CreatePaymentSessionResponse {
   paymentId: string;
   orderId: string;

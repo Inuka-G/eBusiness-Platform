@@ -9,7 +9,7 @@ import type {
   PaidDeliveryOrder,
   PaidDeliverySummary,
 } from "@/types/delivery";
-import { safeTrackingHref, type DeliveryMethod, type OrderStatus } from "@/types/order";
+import { safeTrackingHref, type DeliveryMethod } from "@/types/order";
 
 type MethodFilter = DeliveryMethod | "ALL";
 
@@ -79,7 +79,7 @@ const getDeliveryMethodBadgeClass = (method: DeliveryMethod): string => {
   }
 };
 
-const formatOrderStage = (status: OrderStatus): string =>
+const formatOrderStage = (status: string): string =>
   status
     .toLowerCase()
     .replaceAll("_", " ")

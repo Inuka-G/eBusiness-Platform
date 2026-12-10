@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  confirmClientPayment,
   createDemoOrder,
   createPayment,
   getPaymentStatus,
@@ -14,6 +15,7 @@ const router = Router();
 
 router.get("/admin", authenticate, requireRole("OWNER"), listAdminPayments);
 router.post("/create", authenticate, createPayment);
+router.post("/confirm", authenticate, confirmClientPayment);
 router.post("/notify", handlePayHereNotify);
 router.get("/status/:orderId", authenticate, getPaymentStatus);
 router.get("/orders", authenticate, listOrdersForCheckout);

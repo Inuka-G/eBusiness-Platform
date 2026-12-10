@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import {
+  confirmClientPayment,
   createDemoCheckoutOrder,
   createPaymentSession,
   getPaymentStatus,
@@ -218,6 +219,35 @@ export default function PayHereCheckout({
     [stopPolling, syncUiWithBackendStatus],
   );
 
+  const confirmDirectWithServer = useCallback(
+    async (targetOrderId: string, paymentId?: string) => {
+      stopPolling();
+      setUiState("verifying");
+      setActionError(null);
+      setStatusNotice("Confirming your payment...");
+
+      try {
+        const confirmed = await confirmClientPayment({
+          orderId: targetOrderId,
+          paymentId,
+        });
+        if (!isMountedRef.current) return;
+        setOrderData(confirmed);
+        syncUiWithBackendStatus(confirmed);
+      } catch (err) {
+        if (!isMountedRef.current) return;
+        setUiState("failed");
+        setStatusNotice(null);
+        setActionError(
+          err instanceof Error
+            ? err.message
+            : "Payment was completed in PayHere, but confirming the order failed. Please click 'Refresh Status'.",
+        );
+      }
+    },
+    [stopPolling, syncUiWithBackendStatus],
+  );
+
   const refreshOrderStatus = useCallback(async () => {
     if (!orderId) return;
     setOrderLoading(true);
@@ -230,11 +260,15 @@ export default function PayHereCheckout({
 
       const resolved = syncUiWithBackendStatus(latest);
       if (!resolved && initialReturnHint === "returned") {
-        setUiState("verifying");
-        setStatusNotice(
-          "Checking verified payment confirmation from PayHere...",
-        );
-        startVerificationPolling(orderId);
+        if (!latest.notifyUrlConfigured && latest.payment?.status === "PENDING") {
+          await confirmDirectWithServer(orderId, latest.payment.id);
+        } else {
+          setUiState("verifying");
+          setStatusNotice(
+            "Checking verified payment confirmation from PayHere...",
+          );
+          startVerificationPolling(orderId);
+        }
       } else if (!resolved && initialReturnHint === "cancelled") {
         setUiState("cancelled");
         setStatusNotice(
@@ -254,6 +288,7 @@ export default function PayHereCheckout({
       }
     }
   }, [
+    confirmDirectWithServer,
     hydrateCustomerForm,
     initialReturnHint,
     orderId,
@@ -277,11 +312,15 @@ export default function PayHereCheckout({
 
           const resolved = syncUiWithBackendStatus(latest);
           if (!resolved && initialReturnHint === "returned") {
-            setUiState("verifying");
-            setStatusNotice(
-              "Checking verified payment confirmation from PayHere...",
-            );
-            startVerificationPolling(orderId);
+            if (!latest.notifyUrlConfigured && latest.payment?.status === "PENDING") {
+              await confirmDirectWithServer(orderId, latest.payment.id);
+            } else {
+              setUiState("verifying");
+              setStatusNotice(
+                "Checking verified payment confirmation from PayHere...",
+              );
+              startVerificationPolling(orderId);
+            }
           } else if (!resolved && initialReturnHint === "cancelled") {
             setUiState("cancelled");
             setStatusNotice(
@@ -336,6 +375,7 @@ export default function PayHereCheckout({
     };
   }, [
     authLoading,
+    confirmDirectWithServer,
     hydrateCustomerForm,
     initialReturnHint,
     orderId,
@@ -409,12 +449,17 @@ export default function PayHereCheckout({
       payhereSdk.onCompleted = (completedOrderId: string) => {
         if (!isMountedRef.current) return;
         isSubmittingRef.current = false;
+        const targetOrderId = completedOrderId || orderId;
+        if (!orderData.notifyUrlConfigured) {
+          void confirmDirectWithServer(targetOrderId, session.paymentId);
+          return;
+        }
         setUiState("verifying");
         setActionError(null);
         setStatusNotice(
           `Payment submitted for order ${orderData.orderNumber}. Verifying confirmation with PayHere...`,
         );
-        startVerificationPolling(completedOrderId || orderId);
+        startVerificationPolling(targetOrderId);
       };
 
       payhereSdk.onDismissed = () => {
@@ -851,35 +896,12 @@ export default function PayHereCheckout({
                   </span>
                   <div className="space-y-1.5">
                     <p className="text-sm font-bold text-on-surface">
-                      Verifying Payment Notification
+                      Confirming Payment
                     </p>
                     <p className="text-xs text-on-surface-variant">
                       {statusNotice ||
-                        "Waiting for signed backend confirmation from PayHere..."}
+                        "Waiting for confirmation from PayHere..."}
                     </p>
-                    {orderData.notifyUrlConfigured === false && (
-                      <p className="rounded-md border border-outline-variant bg-surface-container-lowest px-3 py-2 text-xs text-on-surface">
-                        <strong>Local webhook tip:</strong>{" "}
-                        <code className="font-mono">BACKEND_PUBLIC_URL</code> is
-                        currently empty, so PayHere cannot reach{" "}
-                        <code className="font-mono">
-                          localhost:5050/api/payments/notify
-                        </code>
-                        . Either start a tunnel (
-                        <code className="font-mono">
-                          cloudflared tunnel --url http://localhost:5050
-                        </code>
-                        , set{" "}
-                        <code className="font-mono">BACKEND_PUBLIC_URL</code> in{" "}
-                        <code className="font-mono">.env</code>, and restart the
-                        backend), or send a signed local notification without a
-                        tunnel:{" "}
-                        <code className="font-mono">
-                          cd server &amp;&amp; npm run payhere:notify --{" "}
-                          {orderData.orderNumber}
-                        </code>
-                      </p>
-                    )}
                   </div>
                 </div>
               </div>

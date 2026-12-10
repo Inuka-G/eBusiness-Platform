@@ -7,6 +7,7 @@ import logger from "../utils/logger.js";
 import {
   PaymentValidationError,
   validateAdminPaymentsQuery,
+  validateConfirmClientPaymentInput,
   validateCreatePaymentInput,
   validateOrderIdParam,
   validatePayHereNotifyInput,
@@ -46,6 +47,7 @@ export const createPaymentController = (
     typeof payHereService,
     | "createPaymentSession"
     | "handleNotification"
+    | "confirmClientPayment"
     | "getOrderPaymentStatus"
     | "listCustomerOrdersForCheckout"
     | "createSandboxDemoOrder"
@@ -97,6 +99,36 @@ export const createPaymentController = (
         error,
         "payment.controller.notify",
         "Failed to process PayHere payment notification",
+      );
+    }
+  };
+
+  const confirmClientPayment = async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    try {
+      if (!req.user) {
+        res.status(401).json({
+          success: false,
+          message: "Authentication required",
+        });
+        return;
+      }
+
+      const input = validateConfirmClientPaymentInput(req.body);
+      const status = await service.confirmClientPayment(req.user, input);
+
+      res.status(200).json({
+        success: true,
+        data: status,
+      });
+    } catch (error) {
+      handlePaymentError(
+        res,
+        error,
+        "payment.controller.confirm",
+        "Failed to confirm payment",
       );
     }
   };
@@ -219,6 +251,7 @@ export const createPaymentController = (
   return {
     createPayment,
     handlePayHereNotify,
+    confirmClientPayment,
     getPaymentStatus,
     listOrdersForCheckout,
     createDemoOrder,
@@ -229,6 +262,7 @@ export const createPaymentController = (
 export const {
   createPayment,
   handlePayHereNotify,
+  confirmClientPayment,
   getPaymentStatus,
   listOrdersForCheckout,
   createDemoOrder,
