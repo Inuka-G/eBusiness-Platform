@@ -253,7 +253,9 @@ const createHarness = (
           statusCode: params.statusCode,
           statusMessage: params.statusMessage,
           paidAt:
-            params.status === "PAID" ? (target.paidAt ?? now) : target.paidAt,
+            params.status === "PAID" || params.status === "PARTIAL"
+              ? (target.paidAt ?? now)
+              : target.paidAt,
           updatedAt: now,
         };
       }
@@ -265,7 +267,7 @@ const createHarness = (
       const order = orders.get(params.orderId);
       if (
         order &&
-        params.status === "PAID" &&
+        (params.status === "PAID" || params.status === "PARTIAL") &&
         (order.status === "PENDING_REVIEW" || order.status === "QUOTED")
       ) {
         order.status = "CONFIRMED";
@@ -1102,4 +1104,152 @@ test("Client confirmation enforces auth, pending session check, and live-mode we
     liveRes,
   );
   assert.equal(liveRes.statusCode, 403);
+});
+
+test("Custom order two-stage payment: 50% advance confirms order as PARTIAL, remaining 50% completes as PAID", async () => {
+  const { orders, controller } = createHarness(
+    {
+      id: "ord_custom_1",
+      orderNumber: "CUS-2026-0001",
+      orderType: "CUSTOM",
+      status: "QUOTED",
+      confirmedAt: null,
+      customDescription: "Two-tier vanilla floral birthday cake",
+      subtotal: 9500,
+      deliveryFee: 500,
+      totalAmount: 10000,
+      quotation: {
+        id: "quo_1",
+        quotationNumber: "QUO-0001",
+        status: "ACCEPTED",
+        totalQuotedPrice: 10000,
+      },
+      items: [
+        {
+          id: "item_c1",
+          productId: null,
+          itemName: "Customized food order",
+          quantity: 1,
+          unitPrice: 0,
+          subtotal: 0,
+        },
+      ],
+    },
+    { sandbox: true, backendPublicUrl: "" },
+  );
+  const customer = makeUser();
+
+  // Stage 1: 50% advance payment session (LKR 5,000.00)
+  const advanceSessionRes = makeMockRes();
+  await controller.createPayment(
+    { user: customer, body: { orderId: "ord_custom_1", city: "Kelaniya" } } as unknown as Request,
+    advanceSessionRes,
+  );
+  assert.equal(advanceSessionRes.statusCode, 200);
+  const advanceSession = (advanceSessionRes.body as {
+    data: { paymentId: string; paymentPayload: { amount: string } };
+  }).data;
+  assert.equal(advanceSession.paymentPayload.amount, "5000.00");
+
+  // Confirm 50% advance
+  const advanceConfirmRes = makeMockRes();
+  await controller.confirmClientPayment(
+    {
+      user: customer,
+      body: { orderId: "ord_custom_1", paymentId: advanceSession.paymentId },
+    } as unknown as Request,
+    advanceConfirmRes,
+  );
+  assert.equal(advanceConfirmRes.statusCode, 200);
+  const advanceStatus = (advanceConfirmRes.body as {
+    data: {
+      orderStatus: OrderStatus;
+      paymentStatus: PaymentStatus;
+      hasPaid: boolean;
+      paidAmount: number;
+      remainingAmount: number;
+      amountDue: number;
+      paymentStage: string;
+      canPay: boolean;
+    };
+  }).data;
+  assert.equal(advanceStatus.orderStatus, "CONFIRMED");
+  assert.equal(advanceStatus.paymentStatus, "PARTIAL");
+  assert.equal(advanceStatus.hasPaid, false);
+  assert.equal(advanceStatus.paidAmount, 5000);
+  assert.equal(advanceStatus.remainingAmount, 5000);
+  assert.equal(advanceStatus.amountDue, 5000);
+  assert.equal(advanceStatus.paymentStage, "ADVANCE_PAID");
+  assert.equal(advanceStatus.canPay, true);
+  assert.equal(orders.get("ord_custom_1")?.status, "CONFIRMED");
+
+  // Stage 2: Remaining 50% balance payment session (LKR 5,000.00)
+  const balanceSessionRes = makeMockRes();
+  await controller.createPayment(
+    { user: customer, body: { orderId: "ord_custom_1", city: "Kelaniya" } } as unknown as Request,
+    balanceSessionRes,
+  );
+  assert.equal(balanceSessionRes.statusCode, 200);
+  const balanceSession = (balanceSessionRes.body as {
+    data: { paymentId: string; paymentPayload: { amount: string } };
+  }).data;
+  assert.equal(balanceSession.paymentPayload.amount, "5000.00");
+  assert.notEqual(balanceSession.paymentId, advanceSession.paymentId);
+
+  // Confirm remaining balance
+  const balanceConfirmRes = makeMockRes();
+  await controller.confirmClientPayment(
+    {
+      user: customer,
+      body: { orderId: "ord_custom_1", paymentId: balanceSession.paymentId },
+    } as unknown as Request,
+    balanceConfirmRes,
+  );
+  assert.equal(balanceConfirmRes.statusCode, 200);
+  const fullStatus = (balanceConfirmRes.body as {
+    data: {
+      paymentStatus: PaymentStatus;
+      hasPaid: boolean;
+      paidAmount: number;
+      remainingAmount: number;
+      amountDue: number;
+      paymentStage: string;
+      canPay: boolean;
+    };
+  }).data;
+  assert.equal(fullStatus.paymentStatus, "PAID");
+  assert.equal(fullStatus.hasPaid, true);
+  assert.equal(fullStatus.paidAmount, 10000);
+  assert.equal(fullStatus.remainingAmount, 0);
+  assert.equal(fullStatus.amountDue, 0);
+  assert.equal(fullStatus.paymentStage, "FULLY_PAID");
+  assert.equal(fullStatus.canPay, false);
+});
+
+test("Custom order rejects checkout until the quotation is accepted", async () => {
+  const { controller } = createHarness({
+    id: "ord_custom_unaccepted",
+    orderNumber: "CUS-2026-0002",
+    orderType: "CUSTOM",
+    status: "QUOTED",
+    confirmedAt: null,
+    totalAmount: 6000,
+    quotation: {
+      id: "quo_2",
+      quotationNumber: "QUO-0002",
+      status: "SENT",
+      totalQuotedPrice: 6000,
+    },
+  });
+
+  const res = makeMockRes();
+  await controller.createPayment(
+    { user: makeUser(), body: { orderId: "ord_custom_unaccepted" } } as unknown as Request,
+    res,
+  );
+  assert.equal(res.statusCode, 409);
+  assert.equal(
+    (res.body as { message: string }).message,
+    "Please accept the custom quotation before proceeding to checkout.",
+  );
 });

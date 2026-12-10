@@ -15,6 +15,30 @@ export const customOrderInclude = {
       },
     },
   },
+  payments: {
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      amount: true,
+      status: true,
+      method: true,
+      provider: true,
+      payherePaymentId: true,
+      referenceNumber: true,
+      paidAt: true,
+      notes: true,
+      createdAt: true,
+    },
+  },
+  statusHistory: {
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      status: true,
+      note: true,
+      createdAt: true,
+    },
+  },
 } as const;
 
 export const findCustomOrder = (orderId: string) =>

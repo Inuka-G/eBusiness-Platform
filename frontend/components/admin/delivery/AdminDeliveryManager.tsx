@@ -109,11 +109,15 @@ const getTabCount = (
   }
 };
 
-export default function AdminDeliveryManager() {
+export default function AdminDeliveryManager({
+  initialSearch = "",
+}: {
+  initialSearch?: string;
+}) {
   const [statusFilter, setStatusFilter] = useState<DeliveryFilterStatus>("ALL");
   const [methodFilter, setMethodFilter] = useState<MethodFilter>("ALL");
-  const [searchInput, setSearchInput] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [appliedSearch, setAppliedSearch] = useState(initialSearch.trim());
   const [page, setPage] = useState(1);
 
   const [orders, setOrders] = useState<PaidDeliveryOrder[]>([]);
@@ -552,9 +556,16 @@ export default function AdminDeliveryManager() {
                           className="border-b border-outline-variant/30 transition-colors hover:bg-surface-container-low/60"
                         >
                           <td className="px-3 py-4 align-top">
-                            <p className="font-mono text-xs font-bold text-primary">
-                              {order.orderNumber}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-mono text-xs font-bold text-primary">
+                                {order.orderNumber}
+                              </p>
+                              {order.orderType === "CUSTOM" && (
+                                <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">
+                                  Custom
+                                </span>
+                              )}
+                            </div>
                             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                               <span className="rounded-full bg-secondary-container px-2.5 py-0.5 text-[11px] font-bold text-secondary">
                                 Paid · {formatLKR(order.totalAmount)}
@@ -898,7 +909,21 @@ export default function AdminDeliveryManager() {
                   Order Items
                 </h3>
                 <div className="divide-y divide-outline-variant/40 rounded-xl border border-outline-variant/50">
-                  {selectedOrder.items.length === 0 ? (
+                  {selectedOrder.orderType === "CUSTOM" ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                      <div>
+                        <p className="font-medium text-on-surface">
+                          {selectedOrder.customDescription || "Custom order"}
+                        </p>
+                        <p className="mt-0.5 text-xs text-on-surface-variant">
+                          Customized food order
+                        </p>
+                      </div>
+                      <span className="font-semibold tabular-nums text-on-surface">
+                        {formatLKR(selectedOrder.subtotal)}
+                      </span>
+                    </div>
+                  ) : selectedOrder.items.length === 0 ? (
                     <p className="p-4 text-sm text-on-surface-variant">
                       Custom / quotation order without standard item breakdown.
                     </p>

@@ -6,6 +6,7 @@ export interface PaidDeliveryOrder {
   id: string;
   orderNumber: string;
   orderType: string;
+  customDescription?: string | null;
   status: OrderStatus;
   deliveryMethod: DeliveryMethod;
   deliveryAddress: string | null;

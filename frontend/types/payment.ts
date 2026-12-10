@@ -87,16 +87,27 @@ export interface CheckoutOrderItem {
   subtotal: number;
 }
 
+export type CheckoutPaymentStage = "UNPAID" | "ADVANCE_PAID" | "FULLY_PAID";
+
 export interface OrderPaymentStatusResponse {
   orderId: string;
   orderNumber: string;
   orderStatus: string;
   orderType: string;
+  customDescription?: string | null;
   currency: string;
   subtotal: number;
   deliveryFee: number;
   discountAmount: number;
   totalAmount: number;
+  paidAmount?: number;
+  advanceAmount?: number;
+  remainingAmount?: number;
+  amountDue?: number;
+  paymentStage?: CheckoutPaymentStage;
+  canPay?: boolean;
+  fullPaymentNotified?: boolean;
+  fullPaymentNotifiedAt?: string | null;
   deliveryMethod: string;
   deliveryAddress: string | null;
   deliveryPhone: string | null;
@@ -113,6 +124,7 @@ export interface OrderPaymentStatusResponse {
   hasPaid: boolean;
   notifyUrlConfigured?: boolean;
   payment: PaymentRecordSummary | null;
+  payments?: PaymentRecordSummary[];
 }
 
 export interface CustomerCheckoutOrderSummary {
@@ -120,7 +132,16 @@ export interface CustomerCheckoutOrderSummary {
   orderNumber: string;
   orderStatus: string;
   orderType: string;
+  customDescription?: string | null;
   totalAmount: number;
+  paidAmount?: number;
+  advanceAmount?: number;
+  remainingAmount?: number;
+  amountDue?: number;
+  paymentStage?: CheckoutPaymentStage;
+  canPay?: boolean;
+  fullPaymentNotified?: boolean;
+  fullPaymentNotifiedAt?: string | null;
   currency: string;
   paymentStatus: PaymentStatus;
   hasPaid: boolean;

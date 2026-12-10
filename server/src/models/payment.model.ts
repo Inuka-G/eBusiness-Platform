@@ -43,6 +43,13 @@ export interface OrderCustomerForPayment {
   address: string | null;
 }
 
+export interface OrderQuotationForPayment {
+  id: string;
+  quotationNumber: string;
+  status: string;
+  totalQuotedPrice: number;
+}
+
 export interface OrderForPayment {
   id: string;
   orderNumber: string;
@@ -58,6 +65,10 @@ export interface OrderForPayment {
   discountAmount: number;
   totalAmount: number;
   confirmedAt: Date | null;
+  customDescription?: string | null;
+  quotation?: OrderQuotationForPayment | null;
+  fullPaymentNotified?: boolean;
+  fullPaymentNotifiedAt?: Date | null;
   customer: OrderCustomerForPayment;
   items: OrderItemForPayment[];
   payments: PaymentRecord[];
@@ -75,6 +86,7 @@ export interface ApplyNotificationParams {
   statusMessage: string | null;
   paymentMethodLabel: string | null;
   customPaymentId?: string;
+  noteSuffix?: string;
 }
 
 export interface ApplyNotificationResult {
@@ -137,6 +149,21 @@ export const findOrderForPayment = async (
       discountAmount: true,
       totalAmount: true,
       confirmedAt: true,
+      customDescription: true,
+      quotation: {
+        select: {
+          id: true,
+          quotationNumber: true,
+          status: true,
+          totalQuotedPrice: true,
+        },
+      },
+      statusHistory: {
+        where: { note: { startsWith: "[FULL_PAYMENT_NOTIFIED]" } },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { createdAt: true },
+      },
       customer: {
         select: {
           id: true,
@@ -171,6 +198,14 @@ export const findOrderForPayment = async (
     subtotal: Number(order.subtotal),
     discountAmount: Number(order.discountAmount),
     totalAmount: Number(order.totalAmount),
+    quotation: order.quotation
+      ? {
+          ...order.quotation,
+          totalQuotedPrice: Number(order.quotation.totalQuotedPrice),
+        }
+      : null,
+    fullPaymentNotified: order.statusHistory.length > 0,
+    fullPaymentNotifiedAt: order.statusHistory[0]?.createdAt ?? null,
     items: order.items.map((item) => ({
       ...item,
       unitPrice: Number(item.unitPrice),
@@ -202,6 +237,21 @@ export const findOrdersForCustomer = async (
       discountAmount: true,
       totalAmount: true,
       confirmedAt: true,
+      customDescription: true,
+      quotation: {
+        select: {
+          id: true,
+          quotationNumber: true,
+          status: true,
+          totalQuotedPrice: true,
+        },
+      },
+      statusHistory: {
+        where: { note: { startsWith: "[FULL_PAYMENT_NOTIFIED]" } },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { createdAt: true },
+      },
       customer: {
         select: {
           id: true,
@@ -234,6 +284,14 @@ export const findOrdersForCustomer = async (
     subtotal: Number(order.subtotal),
     discountAmount: Number(order.discountAmount),
     totalAmount: Number(order.totalAmount),
+    quotation: order.quotation
+      ? {
+          ...order.quotation,
+          totalQuotedPrice: Number(order.quotation.totalQuotedPrice),
+        }
+      : null,
+    fullPaymentNotified: order.statusHistory.length > 0,
+    fullPaymentNotifiedAt: order.statusHistory[0]?.createdAt ?? null,
     items: order.items.map((item) => ({
       ...item,
       unitPrice: Number(item.unitPrice),
@@ -308,7 +366,8 @@ export const applyPayHereNotification = async (
       }
 
       if (
-        existingByPayHereId.status === "PAID" &&
+        (existingByPayHereId.status === "PAID" ||
+          existingByPayHereId.status === "PARTIAL") &&
         params.status !== "REFUNDED"
       ) {
         return {
@@ -349,6 +408,9 @@ export const applyPayHereNotification = async (
       `PayHere ${params.paymentMethodLabel || "ONLINE"}`,
       `status_code=${params.statusCode}`,
     ];
+    if (params.noteSuffix) {
+      noteParts.push(params.noteSuffix);
+    }
     if (params.statusMessage) {
       noteParts.push(params.statusMessage);
     }
@@ -364,7 +426,7 @@ export const applyPayHereNotification = async (
       statusCode: params.statusCode,
       statusMessage: params.statusMessage,
       paidAt:
-        params.status === "PAID"
+        params.status === "PAID" || params.status === "PARTIAL"
           ? (targetPayment?.paidAt ?? new Date())
           : targetPayment?.paidAt ?? null,
       notes: noteParts.join(" | "),
@@ -386,7 +448,7 @@ export const applyPayHereNotification = async (
 
     let orderConfirmed = false;
     if (
-      params.status === "PAID" &&
+      (params.status === "PAID" || params.status === "PARTIAL") &&
       (params.orderCurrentStatus === "PENDING_REVIEW" ||
         params.orderCurrentStatus === "QUOTED")
     ) {
@@ -398,13 +460,28 @@ export const applyPayHereNotification = async (
           statusHistory: {
             create: {
               status: "CONFIRMED",
-              note: `Online payment verified via PayHere (Ref: ${params.payherePaymentId})`,
+              note:
+                params.status === "PARTIAL"
+                  ? `50% advance payment verified via PayHere (Ref: ${params.payherePaymentId})`
+                  : `Online payment verified via PayHere (Ref: ${params.payherePaymentId})`,
             },
           },
         },
       });
 
       orderConfirmed = true;
+    } else if (
+      params.status === "PAID" &&
+      params.orderCurrentStatus !== "PENDING_REVIEW" &&
+      params.orderCurrentStatus !== "QUOTED"
+    ) {
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: params.orderId,
+          status: params.orderCurrentStatus,
+          note: `Remaining balance payment verified via PayHere (Ref: ${params.payherePaymentId})`,
+        },
+      });
     }
 
     return {

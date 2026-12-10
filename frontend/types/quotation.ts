@@ -49,6 +49,32 @@ export interface Quotation {
   ingredients: QuotationIngredient[];
 }
 
+export type CustomOrderPaymentStage = "UNPAID" | "ADVANCE_PAID" | "FULLY_PAID";
+
+export interface CustomOrderPaymentRecord {
+  id: string;
+  amount: number;
+  status: string;
+  method: string;
+  provider: string;
+  payherePaymentId: string | null;
+  referenceNumber: string | null;
+  paidAt: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface CustomOrderPaymentSummary {
+  totalAmount: number;
+  advanceAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  paymentStage: CustomOrderPaymentStage;
+  fullPaymentNotified: boolean;
+  fullPaymentNotifiedAt: string | null;
+  payments: CustomOrderPaymentRecord[];
+}
+
 export interface CustomOrder {
   id: string;
   orderNumber: string;
@@ -71,6 +97,7 @@ export interface CustomOrder {
     phone: string | null;
   };
   quotation: Quotation | null;
+  paymentSummary?: CustomOrderPaymentSummary;
 }
 
 export interface CustomOrderRequestPayload {

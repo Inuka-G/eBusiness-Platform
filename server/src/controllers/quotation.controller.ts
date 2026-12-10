@@ -5,6 +5,7 @@ import {
   getAdminCustomOrders,
   getCustomerCustomOrders,
   getQuotationIngredients,
+  notifyCustomOrderFullPayment,
   respondToQuotation,
   saveQuotation,
   sendQuotation,
@@ -70,6 +71,16 @@ export const customerResponse = async (req: Request, res: Response) => {
       routeParam(req.params.quotationId),
       action as "ACCEPT" | "REJECT" | "REVISION",
       req.body.revisionMessage,
+    );
+    res.json({ success: true, data });
+  } catch (error) { handleError(res, error); }
+};
+
+export const requestCustomOrderFullPayment = async (req: Request, res: Response) => {
+  try {
+    const data = await notifyCustomOrderFullPayment(
+      routeParam(req.params.orderId),
+      req.user!.id,
     );
     res.json({ success: true, data });
   } catch (error) { handleError(res, error); }

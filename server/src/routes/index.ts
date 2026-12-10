@@ -4,6 +4,7 @@ import deliveryRoutes from "./delivery.routes.js";
 import financeRoutes from "./finance.routes.js";
 import inventoryRoutes from "./inventory.routes.js";
 import paymentRoutes from "./payment.routes.js";
+import couponRoutes from "./coupon.routes.js";
 import promotionRoutes from "./promotion.routes.js";
 import quotationRoutes from "./quotation.routes.js";
 import orderRoutes from "./order.routes.js";
@@ -28,6 +29,7 @@ router.use("/delivery", deliveryRoutes);
 router.use("/finance", financeRoutes);
 router.use("/inventory", inventoryRoutes);
 router.use("/payments", paymentRoutes);
+router.use("/coupons", couponRoutes);
 router.use("/promotions", promotionRoutes);
 router.use("/orders", createOrderRouter(authenticate, requireRole("OWNER"), {
   getVerifiedOwnerId: (req) => req.user?.id,

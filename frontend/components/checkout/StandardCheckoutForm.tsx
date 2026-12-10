@@ -12,9 +12,11 @@ import {
 import type { ConfirmationResult, RecaptchaVerifier } from "firebase/auth";
 import { useCart } from "@/components/cart/CartProvider";
 import { useAuth } from "@/hooks/useAuth";
+import { validateCoupon } from "@/lib/api/coupons";
 import { createStandardOrder } from "@/lib/api/orders";
 import { createInvisibleRecaptchaVerifier } from "@/lib/auth/firebase";
 import { formatLKR } from "@/lib/utils/currency";
+import type { CouponValidationResult } from "@/types/coupon";
 import type {
   CreateStandardOrderResponse,
   StandardDeliveryArea,
@@ -109,6 +111,11 @@ export default function StandardCheckoutForm() {
   const [verifiedPhone, setVerifiedPhone] = useState("");
   const [submittingOtp, setSubmittingOtp] = useState(false);
   const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [couponCodeInput, setCouponCodeInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] =
+    useState<CouponValidationResult | null>(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] =
     useState<CreateStandardOrderResponse | null>(null);
@@ -120,7 +127,17 @@ export default function StandardCheckoutForm() {
   const normalizedPhone = normalizePhoneNumber(phoneInput);
   const selectedArea = DELIVERY_AREAS.find((area) => area.name === deliveryArea)!;
   const deliveryFee = deliveryMethod === "PICKUP" ? 0 : selectedArea.fee;
-  const total = subtotal + deliveryFee;
+  const subtotalCents = Math.round(subtotal * 100);
+  const discountCents = appliedCoupon
+    ? Math.min(
+        subtotalCents,
+        Math.round((subtotalCents * appliedCoupon.coupon.discountPercentage) / 100),
+      )
+    : 0;
+  const discountAmount = discountCents / 100;
+  const total =
+    Math.max(0, subtotalCents - discountCents + Math.round(deliveryFee * 100)) /
+    100;
   const canPlaceOrder =
     items.length > 0 && verifiedPhone.length > 0 && verifiedPhone === normalizedPhone;
 
@@ -221,6 +238,35 @@ export default function StandardCheckoutForm() {
     }
   };
 
+  const handleApplyCoupon = async () => {
+    const code = couponCodeInput.trim().toUpperCase();
+    setCouponError(null);
+    if (!code) {
+      setCouponError("Enter a coupon code.");
+      return;
+    }
+
+    setApplyingCoupon(true);
+    try {
+      const result = await validateCoupon(code, subtotal);
+      setAppliedCoupon(result);
+      setCouponCodeInput(result.coupon.code);
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(
+        err instanceof Error ? err.message : "Could not apply this coupon code.",
+      );
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponCodeInput("");
+    setCouponError(null);
+  };
+
   const handleSubmitOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
@@ -244,6 +290,7 @@ export default function StandardCheckoutForm() {
         deliveryMethod,
         deliveryNotes: deliveryNotes.trim() || undefined,
         paymentMethod,
+        couponCode: appliedCoupon?.coupon.code,
       });
       setSuccess(order);
       clearCart();
@@ -270,19 +317,39 @@ export default function StandardCheckoutForm() {
           Your order is now pending review. Hasi will confirm kitchen availability
           and your requested delivery date before payment is collected.
         </p>
-        <div className="mt-7 rounded-xl bg-surface-container-low p-5 text-left">
-          <p className="text-sm text-on-surface-variant">Order number</p>
-          <p className="mt-1 font-admin-mono text-xl font-bold text-on-surface">
-            {success.orderNumber}
-          </p>
-          <div className="mt-4 flex justify-between border-t border-outline-variant/50 pt-4 font-bold">
-            <span>Order total</span>
-            <span>{formatLKR(success.totalAmount)}</span>
+          <div className="mt-7 rounded-xl bg-surface-container-low p-5 text-left">
+            <p className="text-sm text-on-surface-variant">Order number</p>
+            <p className="mt-1 font-admin-mono text-xl font-bold text-on-surface">
+              {success.orderNumber}
+            </p>
+            <div className="mt-4 space-y-2 border-t border-outline-variant/50 pt-4 text-sm">
+              <div className="flex justify-between text-on-surface-variant">
+                <span>Subtotal</span>
+                <span>{formatLKR(success.subtotal)}</span>
+              </div>
+              {(success.discountAmount ?? 0) > 0 && (
+                <div className="flex justify-between font-medium text-secondary">
+                  <span>
+                    Coupon{success.couponCode ? ` (${success.couponCode}` : ""}
+                    {success.discountPercentage ? ` · ${success.discountPercentage}%` : ""}
+                    {success.couponCode ? ")" : ""}
+                  </span>
+                  <span>-{formatLKR(success.discountAmount ?? 0)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-on-surface-variant">
+                <span>Delivery fee</span>
+                <span>{success.deliveryFee === 0 ? "Free" : formatLKR(success.deliveryFee)}</span>
+              </div>
+              <div className="flex justify-between border-t border-outline-variant/50 pt-2 text-base font-bold text-on-surface">
+                <span>Order total</span>
+                <span>{formatLKR(success.totalAmount)}</span>
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-on-surface-variant">
+              Payment preference: {PAYMENT_METHODS.find((method) => method.value === success.paymentMethod)?.label}
+            </p>
           </div>
-          <p className="mt-2 text-xs text-on-surface-variant">
-            Payment preference: {PAYMENT_METHODS.find((method) => method.value === success.paymentMethod)?.label}
-          </p>
-        </div>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <Link
             href="/orders"
@@ -584,10 +651,79 @@ export default function StandardCheckoutForm() {
               </li>
             ))}
           </ul>
+          <div className="space-y-2.5 border-t border-outline-variant/50 pt-4">
+            <label
+              htmlFor="checkout-coupon-code"
+              className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant"
+            >
+              Coupon code
+            </label>
+            {appliedCoupon ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-secondary/30 bg-secondary-container/40 px-3.5 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <p className="font-admin-mono font-bold text-secondary">
+                    {appliedCoupon.coupon.code} · {appliedCoupon.coupon.discountPercentage}% off
+                  </p>
+                  <p className="truncate text-xs text-on-surface-variant">
+                    {appliedCoupon.coupon.title}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRemoveCoupon}
+                  className="shrink-0 rounded-md px-2 py-1 text-xs font-bold text-error hover:bg-error-container/40"
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  id="checkout-coupon-code"
+                  type="text"
+                  maxLength={32}
+                  value={couponCodeInput}
+                  onChange={(event) => {
+                    setCouponCodeInput(event.target.value.toUpperCase());
+                    if (couponError) setCouponError(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void handleApplyCoupon();
+                    }
+                  }}
+                  placeholder="Enter coupon code"
+                  className="min-w-0 flex-1 rounded-lg border border-outline-variant bg-white px-3 py-2 font-admin-mono text-sm uppercase outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleApplyCoupon()}
+                  disabled={applyingCoupon || !couponCodeInput.trim()}
+                  className="shrink-0 rounded-lg border border-primary px-4 py-2 text-sm font-bold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {applyingCoupon ? "Applying..." : "Apply"}
+                </button>
+              </div>
+            )}
+            {couponError && (
+              <p role="alert" className="text-xs font-medium text-error">
+                {couponError}
+              </p>
+            )}
+          </div>
           <div className="space-y-3 border-t border-outline-variant/50 pt-4 text-sm">
             <div className="flex justify-between text-on-surface-variant">
               <span>Subtotal</span><span>{formatLKR(subtotal)}</span>
             </div>
+            {appliedCoupon && discountAmount > 0 && (
+              <div className="flex justify-between font-medium text-secondary">
+                <span>
+                  Coupon ({appliedCoupon.coupon.code} · {appliedCoupon.coupon.discountPercentage}%)
+                </span>
+                <span>-{formatLKR(discountAmount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-on-surface-variant">
               <span>Delivery ({deliveryArea})</span>
               <span>{deliveryMethod === "PICKUP" ? "Free" : formatLKR(deliveryFee)}</span>

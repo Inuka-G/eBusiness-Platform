@@ -41,3 +41,11 @@ export const sendQuotation = (quotationId: string) =>
   apiRequest<CustomOrder>(`/quotations/admin/${quotationId}/send`, {
     method: "POST",
   });
+
+export const notifyCustomOrderFullPayment = (orderId: string) =>
+  apiRequest<CustomOrder>(
+    `/quotations/admin/orders/${encodeURIComponent(orderId)}/notify-full-payment`,
+    {
+      method: "POST",
+    },
+  );

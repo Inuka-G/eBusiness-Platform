@@ -329,8 +329,8 @@ export const applyCouponToOrder = async (
       throw new CouponServiceError(409, "Coupons cannot be applied to this order.");
     }
 
-    if (order.payments.some((payment) => payment.status === "PAID")) {
-      throw new CouponServiceError(409, "This order has already been paid.");
+    if (order.payments.some((payment) => payment.status === "PAID" || payment.status === "PARTIAL")) {
+      throw new CouponServiceError(409, "This order has already received payment.");
     }
 
     const subtotalCents = toCents(Number(order.subtotal));
@@ -434,8 +434,8 @@ export const removeCouponFromOrder = async (
       throw new CouponServiceError(409, "Coupons cannot be removed from this order.");
     }
 
-    if (order.payments.some((payment) => payment.status === "PAID")) {
-      throw new CouponServiceError(409, "This order has already been paid.");
+    if (order.payments.some((payment) => payment.status === "PAID" || payment.status === "PARTIAL")) {
+      throw new CouponServiceError(409, "This order has already received payment.");
     }
 
     const subtotalCents = toCents(Number(order.subtotal));

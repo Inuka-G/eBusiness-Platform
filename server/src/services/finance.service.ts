@@ -64,7 +64,7 @@ export const getDashboardStats = async (
 export const getMonthlySales = async (year: number) => {
   const payments = await prisma.payment.findMany({
     where: {
-      status: "PAID",
+      status: { in: ["PAID", "PARTIAL"] },
       paidAt: {
         gte: new Date(year, 0, 1),
         lt: new Date(year + 1, 0, 1),

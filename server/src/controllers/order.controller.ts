@@ -208,6 +208,20 @@ export const submitStandardOrder = async (
     return;
   }
 
+  if (
+    body.couponCode !== undefined &&
+    body.couponCode !== null &&
+    typeof body.couponCode !== "string"
+  ) {
+    res.status(400).json({ success: false, message: "Invalid coupon code." });
+    return;
+  }
+
+  const couponCode =
+    typeof body.couponCode === "string" && body.couponCode.trim()
+      ? body.couponCode.trim()
+      : undefined;
+
   const input: CreateStandardOrderInput = {
     items,
     deliveryArea: body.deliveryArea as CreateStandardOrderInput["deliveryArea"],
@@ -218,6 +232,7 @@ export const submitStandardOrder = async (
     deliveryNotes:
       typeof body.deliveryNotes === "string" ? body.deliveryNotes : undefined,
     paymentMethod: body.paymentMethod as CreateStandardOrderInput["paymentMethod"],
+    couponCode,
   };
 
   try {

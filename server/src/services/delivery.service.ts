@@ -25,6 +25,7 @@ export interface PaidDeliveryOrderRecord {
   id: string;
   orderNumber: string;
   orderType: string;
+  customDescription: string | null;
   status: OrderStatus;
   deliveryMethod: DeliveryMethod;
   deliveryAddress: string | null;
@@ -201,6 +202,7 @@ export async function listPaidDeliveryOrders(
     if (search.length > 0) {
       where.OR = [
         { orderNumber: { contains: search, mode: "insensitive" } },
+        { customDescription: { contains: search, mode: "insensitive" } },
         { deliveryAddress: { contains: search, mode: "insensitive" } },
         { deliveryPhone: { contains: search, mode: "insensitive" } },
         { customer: { name: { contains: search, mode: "insensitive" } } },
@@ -224,6 +226,7 @@ export async function listPaidDeliveryOrders(
         id: true,
         orderNumber: true,
         orderType: true,
+        customDescription: true,
         status: true,
         deliveryMethod: true,
         deliveryAddress: true,
@@ -333,6 +336,7 @@ export async function listPaidDeliveryOrders(
         id: order.id,
         orderNumber: order.orderNumber,
         orderType: order.orderType,
+        customDescription: (order as { customDescription?: string | null }).customDescription ?? null,
         status: order.status,
         deliveryMethod: order.deliveryMethod,
         deliveryAddress: order.deliveryAddress,
