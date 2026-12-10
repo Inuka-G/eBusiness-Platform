@@ -252,10 +252,7 @@ export default function AdminPaymentsManager() {
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-tertiary">
-              Kitchen finances
-            </p>
-            <h1 className="mt-2 font-headline text-3xl font-bold text-on-surface sm:text-4xl">
+            <h1 className="font-headline text-3xl font-bold tracking-tight text-on-surface sm:text-4xl">
               Payments &amp; Transactions
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-on-surface-variant">

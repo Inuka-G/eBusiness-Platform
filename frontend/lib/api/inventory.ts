@@ -11,13 +11,18 @@ import type {
   IngredientBatchesResponse,
   IngredientDetails,
   IngredientSummary,
+  InventoryOrderOption,
   LowStockAlertsResponse,
   ManualStockAdjustmentPayload,
   ManualStockAdjustmentResponse,
+  OrderInventoryCard,
+  OrderInventoryDetailResponse,
   OrderReservationsResponse,
+  ProductRecipeResponse,
   RecordStockPurchaseResponse,
   ReserveOrderStockPayload,
   ReserveOrderStockResponse,
+  SaveProductRecipePayload,
   StockBatchSummary,
   StockMovementFilters,
   StockMovementItem,
@@ -192,4 +197,65 @@ export const getStockMovements = (
 
 export const getLowStockAlerts = (): Promise<LowStockAlertsResponse> => {
   return apiRequest<LowStockAlertsResponse>("/inventory/alerts/low-stock");
+};
+
+export const getProductRecipe = (
+  productId: string,
+): Promise<ProductRecipeResponse> => {
+  return apiRequest<ProductRecipeResponse>(
+    `/inventory/products/${encodeURIComponent(productId)}/recipe`,
+  );
+};
+
+export const saveProductRecipe = (
+  productId: string,
+  payload: SaveProductRecipePayload,
+): Promise<ProductRecipeResponse> => {
+  return apiRequest<ProductRecipeResponse>(
+    `/inventory/products/${encodeURIComponent(productId)}/recipe`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    },
+  );
+};
+
+export const getOrdersForInventory = async (
+  pageSize = 50,
+): Promise<InventoryOrderOption[]> => {
+  const response = await apiRequest<{
+    items: Array<{
+      id: string;
+      orderNumber: string;
+      orderType: "STANDARD" | "CUSTOM";
+      status: string;
+      customer?: { name?: string };
+      totalAmount: string;
+      deliveryDate: string | null;
+      createdAt: string;
+    }>;
+  }>(`/orders?pageSize=${pageSize}`);
+
+  return (response.items ?? []).map((order) => ({
+    id: order.id,
+    orderNumber: order.orderNumber,
+    orderType: order.orderType,
+    status: order.status,
+    customerName: order.customer?.name ?? "Customer",
+    totalAmount: order.totalAmount,
+    deliveryDate: order.deliveryDate,
+    createdAt: order.createdAt,
+  }));
+};
+
+export const getOrdersInventoryTracking = (): Promise<OrderInventoryCard[]> => {
+  return apiRequest<OrderInventoryCard[]>("/inventory/orders-tracking");
+};
+
+export const getOrderInventoryDetail = (
+  orderId: string,
+): Promise<OrderInventoryDetailResponse> => {
+  return apiRequest<OrderInventoryDetailResponse>(
+    `/inventory/orders/${encodeURIComponent(orderId)}/detail`,
+  );
 };

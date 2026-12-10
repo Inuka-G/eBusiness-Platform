@@ -227,8 +227,8 @@ export default function FinancePage() {
       {/* Page heading */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-headline text-3xl font-bold text-on-surface sm:text-4xl">
-            Reports & Analytics
+          <h1 className="font-headline text-3xl font-bold tracking-tight text-on-surface sm:text-4xl">
+            Reports &amp; Analytics
           </h1>
 
           <p className="mt-2 text-sm text-on-surface-variant">
