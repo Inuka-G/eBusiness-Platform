@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import CartLink from "@/components/cart/CartLink";
+import GoogleReviews from "@/components/customer/GoogleReviews";
 import KitchenFavourites from "@/components/customer/KitchenFavourites";
 
 const categories = [
@@ -149,6 +150,12 @@ export default function Home() {
             >
               Our Story
             </a>
+            <a
+              href="#google-reviews"
+              className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
+            >
+              Reviews
+            </a>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -195,6 +202,12 @@ export default function Home() {
                   href="#our-story"
                 >
                   Our Story
+                </a>
+                <a
+                  className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
+                  href="#google-reviews"
+                >
+                  Reviews
                 </a>
                 <Link
                   className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
@@ -468,45 +481,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="border-t border-outline-variant/50 bg-surface-container-low py-12 lg:py-16">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mx-auto mb-8 max-w-xl text-center">
-              <h2 className="font-headline text-3xl font-bold sm:text-4xl">
-                Loved by Neighbours
-              </h2>
-              <p className="mt-2 text-sm text-on-surface-variant">
-                Kind words from families around our neighbourhood.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-              {[
-                "The short eats were fresh and tasty, and everyone enjoyed them at our family tea.",
-                "Hasi made a lovely cake for our celebration and helped us choose a design that suited the occasion.",
-                "The dinner pack was generous and well prepared. It made planning a family meal easy.",
-              ].map((review, index) => (
-                <article
-                  key={review}
-                  className="flex min-h-56 flex-col justify-between gap-5 rounded-2xl border border-outline-variant/50 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
-                >
-                  <p className="text-base leading-7 text-on-surface">
-                    “{review}”
-                  </p>
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/50 pt-3">
-                    <div>
-                      <p className="text-sm font-bold">{["Kasaun Perera", "Heshi Dias", "Shevan Yenuk"][index]}</p>
-                      <p className="mt-1 text-xs text-tertiary">
-                        {["Kiribathgoda", "Dalugama", "Kadawatha"][index]}
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-surface-container-low px-3 py-1 text-xs font-semibold text-tertiary">
-                      {["Short Eats Platter", "Custom Cake", "Dinner Packs"][index]}
-                    </span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
+        <GoogleReviews />
       </main>
 
       <footer id="contact" className="bg-[#32302A] py-10 text-[#F5F0E6]">

@@ -46,6 +46,9 @@ export const env = {
     /\/+$/,
     "",
   ),
+  googlePlacesApiKey: process.env.GOOGLE_PLACES_API_KEY?.trim() ?? "",
+  googlePlaceId: process.env.GOOGLE_PLACE_ID?.trim() ?? "",
+  googleReviewsUrl: process.env.GOOGLE_REVIEWS_URL?.trim() ?? "",
 } as const;
 
 export default env;
