@@ -14,7 +14,6 @@ export default function CustomOrderPage() {
   const { user, loading: authLoading } = useAuth();
   const [orders, setOrders] = useState<CustomOrder[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<CustomOrderTab>("request");
   const [search, setSearch] = useState("");
@@ -119,7 +118,7 @@ export default function CustomOrderPage() {
                 {(search || statusFilter !== "ALL") && <button type="button" onClick={() => { setSearch(""); setStatusFilter("ALL"); }} className="mt-3 block w-full font-bold text-primary hover:underline">Clear filters</button>}
               </div>
             ) : (
-              <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">{filteredOrders.map((order) => <QuotationView key={order.id} order={order} onUpdated={update} />)}</div>
+              <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">{filteredOrders.map((order) => <QuotationView key={order.id} order={order} onUpdated={update} />)}</div>
             )}
           </div>
         )}
