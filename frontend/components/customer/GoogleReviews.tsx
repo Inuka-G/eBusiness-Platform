@@ -129,9 +129,8 @@ function StarRow({
         <svg
           key={star}
           viewBox="0 0 20 20"
-          className={`${sizeClass} ${
-            star <= rounded ? "text-[#FBBC04]" : "text-outline-variant/60"
-          }`}
+          className={`${sizeClass} ${star <= rounded ? "text-[#FBBC04]" : "text-outline-variant/60"
+            }`}
           fill="currentColor"
           aria-hidden="true"
         >
@@ -287,7 +286,7 @@ export default function GoogleReviews() {
             Google Reviews
           </p>
           <h2 className="mt-3 font-headline text-3xl font-bold sm:text-4xl">
-            Loved by Neighbours on Google
+            Loved by Customers on Google
           </h2>
           <p className="mt-2 text-sm text-on-surface-variant">
             Honest feedback from families and local teams across Dalugama,
