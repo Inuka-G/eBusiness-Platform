@@ -107,17 +107,14 @@ export default function Home() {
             className="flex shrink-0 items-center gap-2"
             aria-label="Hasi's Home Made home"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <span className="material-symbols-outlined" aria-hidden="true">
-                bakery_dining
-              </span>
-            </span>
+            <img
+              src="/images/logo.png"
+              alt="Hasi's Home Made logo"
+              className="h-10 w-10 shrink-0 rounded-full object-cover"
+            />
             <span className="flex flex-col">
               <span className="font-headline text-xl font-semibold leading-none">
                 Hasi&apos;s Home Made
-              </span>
-              <span className="mt-1 text-xs text-tertiary">
-                Dalugama Family Kitchen
               </span>
             </span>
           </Link>
@@ -159,6 +156,23 @@ export default function Home() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <a
+              href="https://wa.me/94714688862"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Chat with Hasi's Home Made on WhatsApp"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-50 px-3.5 py-2 text-sm font-bold text-emerald-700 transition-colors hover:bg-emerald-100"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="h-4 w-4 shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.016-1.297-4.984-4.344-5.141-4.547-.141-.203-1.219-1.625-1.219-3.094 0-1.469.766-2.188 1.047-2.484.281-.297.609-.375.813-.375.203 0 .406.016.578.016.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.141.328-.281.5-.141.172-.297.375-.422.5-.141.141-.297.297-.125.594.172.297.766 1.266 1.641 2.047 1.125 1 2.078 1.313 2.375 1.453.297.141.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.719.813 2.016.953.297.156.484.219.563.344.078.125.078.734-.172 1.438z" />
+              </svg>
+              <span className="hidden sm:inline">WhatsApp</span>
+            </a>
             <CartLink />
             <Link
               href="/login"
@@ -224,8 +238,13 @@ export default function Home() {
       <main>
         <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-16">
           <div className="flex flex-col items-start gap-6">
-            <h1 className="hero-title-gradient max-w-xl font-headline text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-              Real food, made like family.
+            <h1
+              style={{ fontFamily: "var(--font-playfair), serif" }}
+              className="max-w-xl text-5xl font-bold leading-[1.08] tracking-tight text-on-surface sm:text-6xl lg:text-7xl"
+            >
+              Real food,
+              <br />
+              made like <span className="text-primary">family.</span>
             </h1>
             <p className="max-w-xl text-base leading-7 text-on-surface-variant sm:text-lg">
               From crispy Sri Lankan short eats and comforting rice dinner packs
@@ -274,12 +293,61 @@ export default function Home() {
               </span>
             </div>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-outline-variant/50 bg-surface-container-lowest shadow-md">
-            <FoodImage
-              src="/images/home11.png"
-              alt="A spread of homemade food on a family table"
-              className="h-72 w-full object-cover sm:h-96 lg:h-[460px]"
-            />
+          <div className="mx-auto w-full max-w-md">
+            <div className="aspect-square overflow-hidden rounded-full border-4 border-white bg-surface-container-lowest shadow-xl">
+              <FoodImage
+                src="/images/hero-hasi.jpg"
+                alt="Hasi preparing homemade food in her kitchen"
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-4 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+            <div className="flex items-start gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container">
+                <span
+                  className="delivery-truck-glide material-symbols-outlined"
+                  aria-hidden="true"
+                >
+                  local_shipping
+                </span>
+              </span>
+              <div>
+                <h3 className="font-headline text-xl font-semibold">
+                  Local Home Delivery Areas
+                </h3>
+                <p className="mt-1 max-w-xl text-sm leading-6 text-on-surface-variant">
+                  We deliver warm and fresh right to your doorstep across our
+                  neighbouring towns.
+                </p>
+                <p className="mt-1.5 text-sm font-semibold text-primary">
+                  Orders taken daily, before 2.00 PM for same-day delivery.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2.5 text-sm font-semibold">
+              {[
+                "Dalugama",
+                "Kiribathgoda",
+                "Kadawatha",
+                "Kelaniya",
+                "Makola",
+              ].map((area, index) => (
+                <span
+                  key={area}
+                  className="group inline-flex items-center gap-2 rounded-full border border-outline-variant bg-white px-4 py-2 text-on-surface shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-secondary/60 hover:shadow-sm"
+                >
+                  <span
+                    className="delivery-area-dot h-2 w-2 rounded-full bg-secondary transition-transform duration-200 group-hover:scale-125"
+                    style={{ animationDelay: `${index * 220}ms` }}
+                  />
+                  {area}
+                </span>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -366,8 +434,8 @@ export default function Home() {
         >
           <div className="overflow-hidden rounded-2xl border border-outline-variant/50 shadow-sm">
             <FoodImage
-              src="/images/home-baker.png"
-              alt="Preparing homemade food in a family kitchen"
+              src="/images/short-eats-platter.jpg"
+              alt="Hasi's Home Made freshly prepared short eats platter"
               className="h-72 w-full object-cover sm:h-96"
             />
           </div>
@@ -437,47 +505,6 @@ export default function Home() {
                 </Link>
               ))}
             </div>
-            <div className="mt-8 flex flex-col gap-4 rounded-2xl border border-outline-variant/50 bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
-              <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container">
-                  <span
-                    className="delivery-truck-glide material-symbols-outlined"
-                    aria-hidden="true"
-                  >
-                    local_shipping
-                  </span>
-                </span>
-                <div>
-                  <h3 className="font-headline text-xl font-semibold">
-                    Local Home Delivery Areas
-                  </h3>
-                  <p className="mt-1 max-w-xl text-sm leading-6 text-on-surface-variant">
-                    We deliver warm and fresh right to your doorstep across our
-                    neighbouring towns.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2 text-xs font-bold">
-                {[
-                  "Dalugama",
-                  "Kiribathgoda",
-                  "Kadawatha",
-                  "Kelaniya",
-                  "Makola",
-                ].map((area, index) => (
-                  <span
-                    key={area}
-                    className="group inline-flex items-center gap-2 rounded-full border border-outline-variant bg-white px-3 py-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-secondary/60 hover:shadow-sm"
-                  >
-                    <span
-                      className="delivery-area-dot h-2 w-2 rounded-full bg-secondary transition-transform duration-200 group-hover:scale-125"
-                      style={{ animationDelay: `${index * 220}ms` }}
-                    />
-                    {area}
-                  </span>
-                ))}
-              </div>
-            </div>
           </div>
         </section>
 
@@ -521,8 +548,7 @@ export default function Home() {
           <div>
             <h3 className="text-sm font-bold">Get in touch</h3>
             <div className="mt-3 space-y-2 text-sm leading-6 text-white/75">
-              <p className="tabular-nums"><a href="tel:+94774589210" className="transition-colors hover:text-white hover:underline">+94 77 458 9210</a></p>
-              <p><a href="mailto:hello@hasishomemade.lk" className="transition-colors hover:text-white hover:underline">hello@hasishomemade.lk</a></p>
+              <p className="tabular-nums"><a href="tel:+94714688862" className="transition-colors hover:text-white hover:underline">+94 71 468 88 62</a></p>
               <p>No. 42, Temple Road, Dalugama, Kelaniya</p>
             </div>
           </div>

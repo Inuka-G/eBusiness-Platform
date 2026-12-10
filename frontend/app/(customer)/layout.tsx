@@ -16,17 +16,14 @@ export default function CustomerLayout({
             className="flex shrink-0 items-center gap-2.5"
             aria-label="Hasi's Home Made home"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <span className="material-symbols-outlined" aria-hidden="true">
-                bakery_dining
-              </span>
-            </span>
+            <img
+              src="/images/logo.png"
+              alt="Hasi's Home Made logo"
+              className="h-10 w-10 shrink-0 rounded-full object-cover"
+            />
             <span className="flex flex-col">
               <span className="font-headline text-xl font-bold leading-none text-on-surface">
                 Hasi&apos;s Home Made
-              </span>
-              <span className="mt-1 text-xs font-bold text-tertiary">
-                Dalugama Family Kitchen
               </span>
             </span>
           </Link>

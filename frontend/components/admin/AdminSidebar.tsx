@@ -41,11 +41,11 @@ export default function AdminSidebar() {
     <aside className="hidden min-h-screen w-64 shrink-0 flex-col justify-between border-r border-outline-variant/50 bg-surface-container-low lg:flex">
       <div className="flex flex-col gap-8 p-6">
         <Link href="/admin" className="flex items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-            <span className="material-symbols-outlined text-2xl">
-              bakery_dining
-            </span>
-          </span>
+          <img
+            src="/images/logo.png"
+            alt="Hasi's Home Made logo"
+            className="h-10 w-10 shrink-0 rounded-full object-cover"
+          />
 
           <span>
             <span className="block font-headline text-xl font-bold text-on-surface">
