@@ -66,11 +66,11 @@ function AdminLoginForm() {
     <div className="flex min-h-screen flex-col justify-between bg-surface px-4 py-8 sm:px-6">
       <header className="mx-auto flex w-full max-w-md items-center justify-between">
         <Link href="/" className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary">
-            <span className="material-symbols-outlined text-2xl">
-              bakery_dining
-            </span>
-          </span>
+          <img
+            src="/images/logo.png"
+            alt="Hasi's Home Made logo"
+            className="h-10 w-10 shrink-0 rounded-full object-cover"
+          />
           <span>
             <span className="block font-headline text-xl font-bold text-on-surface">
               Hasi&apos;s Home Made

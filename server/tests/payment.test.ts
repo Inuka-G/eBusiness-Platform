@@ -17,6 +17,8 @@ import {
 import type { AuthenticatedUser } from "../src/types/express.js";
 import { sanitizeMeta } from "../src/utils/logger.js";
 import {
+  PaymentValidationError,
+  validateAdminPaymentsQuery,
   validateCreatePaymentInput,
   validatePayHereNotifyInput,
 } from "../src/validators/payment.validator.js";
@@ -830,4 +832,159 @@ test("Sandbox demo order endpoint creates a DB-backed order for authenticated us
   assert.equal(body.data.orderId, "ord_demo_1");
   assert.equal(body.data.totalAmount, 3750);
   assert.equal(body.data.itemCount, 3);
+});
+
+test("Admin payments endpoint enforces OWNER role, validates query params, and returns payment records", async () => {
+  const customer = makeUser({ id: "cust_1", role: "CUSTOMER" });
+  const owner = makeUser({ id: "owner_1", role: "OWNER" });
+  let capturedQuery: Record<string, unknown> | undefined;
+
+  const service = createPayHereService({
+    config: {
+      merchantId: TEST_MERCHANT_ID,
+      merchantSecret: TEST_MERCHANT_SECRET,
+      sandbox: true,
+      frontendUrl: "http://localhost:3000",
+      backendPublicUrl: "",
+      port: 5050,
+    },
+    findOrderById: async () => null,
+    findOrdersByCustomerId: async () => [],
+    createOrReusePendingPayment: async () => {
+      throw new Error("not used");
+    },
+    applyNotification: async () => {
+      throw new Error("not used");
+    },
+    listAdminPayments: async (query) => {
+      capturedQuery = { ...query };
+      return {
+        items: [
+          {
+            id: "pay_101",
+            orderId: "ord_1001",
+            provider: "PAYHERE",
+            payherePaymentId: "320025123456",
+            amount: 2850,
+            currency: "LKR",
+            method: "ONLINE",
+            status: "PAID",
+            statusCode: 2,
+            statusMessage: "Successfully received the payment",
+            referenceNumber: "320025123456",
+            paidAt: new Date("2026-12-09T10:15:00.000Z"),
+            notes: "PayHere VISA | status_code=2",
+            createdAt: new Date("2026-12-09T10:14:00.000Z"),
+            updatedAt: new Date("2026-12-09T10:15:00.000Z"),
+            order: {
+              id: "ord_1001",
+              orderNumber: "ORD-2026-1001",
+              orderType: "STANDARD",
+              status: "CONFIRMED",
+              deliveryMethod: "PICKME_FLASH",
+              subtotal: 2500,
+              deliveryFee: 350,
+              discountAmount: 0,
+              totalAmount: 2850,
+              customer: {
+                id: "cust_1",
+                name: "Kavindi Perera",
+                email: "kavindi@example.com",
+                phone: "+94771234567",
+              },
+              items: [
+                {
+                  id: "item_1",
+                  itemName: "Chocolate Fudge Cake (1kg)",
+                  quantity: 1,
+                  unitPrice: 2500,
+                  subtotal: 2500,
+                },
+              ],
+            },
+          },
+        ],
+        summary: {
+          totalPayments: 1,
+          paidCount: 1,
+          pendingCount: 0,
+          failedCount: 0,
+          cancelledCount: 0,
+          refundedCount: 0,
+          partialCount: 0,
+          totalPaidAmount: 2850,
+          totalPendingAmount: 0,
+        },
+        pagination: {
+          page: query.page ?? 1,
+          pageSize: query.pageSize ?? 25,
+          totalItems: 1,
+          totalPages: 1,
+        },
+      };
+    },
+  });
+
+  const controller = createPaymentController(service);
+
+  const unauthRes = makeMockRes();
+  await controller.listAdminPayments({ query: {} } as unknown as Request, unauthRes);
+  assert.equal(unauthRes.statusCode, 401);
+
+  const forbiddenRes = makeMockRes();
+  await controller.listAdminPayments(
+    { user: customer, query: {} } as unknown as Request,
+    forbiddenRes,
+  );
+  assert.equal(forbiddenRes.statusCode, 403);
+
+  const invalidRes = makeMockRes();
+  await controller.listAdminPayments(
+    { user: owner, query: { status: "UNKNOWN" } } as unknown as Request,
+    invalidRes,
+  );
+  assert.equal(invalidRes.statusCode, 400);
+
+  const ownerRes = makeMockRes();
+  await controller.listAdminPayments(
+    {
+      user: owner,
+      query: { status: "PAID", method: "ONLINE", q: "ORD-2026", page: "2", pageSize: "10" },
+    } as unknown as Request,
+    ownerRes,
+  );
+  assert.equal(ownerRes.statusCode, 200);
+  assert.deepEqual(capturedQuery, {
+    status: "PAID",
+    method: "ONLINE",
+    q: "ORD-2026",
+    page: 2,
+    pageSize: 10,
+  });
+
+  const body = ownerRes.body as {
+    success: boolean;
+    data: {
+      items: { id: string; status: PaymentStatus; order: { orderNumber: string } }[];
+      summary: { totalPaidAmount: number; paidCount: number };
+      pagination: { page: number; pageSize: number };
+    };
+  };
+  assert.equal(body.success, true);
+  assert.equal(body.data.items.length, 1);
+  assert.equal(body.data.items[0]?.order.orderNumber, "ORD-2026-1001");
+  assert.equal(body.data.summary.totalPaidAmount, 2850);
+  assert.equal(body.data.pagination.page, 2);
+
+  assert.throws(
+    () => validateAdminPaymentsQuery({ method: "CRYPTO" }),
+    PaymentValidationError,
+  );
+  assert.deepEqual(validateAdminPaymentsQuery({ status: "ALL", method: "ALL" }), {
+    status: undefined,
+    method: undefined,
+    q: undefined,
+    page: 1,
+    pageSize: 25,
+  });
 });

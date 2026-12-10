@@ -1,5 +1,7 @@
 import { apiRequest } from "@/lib/api/client";
 import type {
+  AdminPaymentsQuery,
+  AdminPaymentsResponse,
   CreatePaymentSessionRequest,
   CreatePaymentSessionResponse,
   CustomerCheckoutOrderSummary,
@@ -40,3 +42,21 @@ export const createDemoCheckoutOrder =
       method: "POST",
     });
   };
+
+export const listAdminPayments = (
+  query: AdminPaymentsQuery = {},
+): Promise<AdminPaymentsResponse> => {
+  const params = new URLSearchParams();
+  if (query.status && query.status !== "ALL") params.set("status", query.status);
+  if (query.method && query.method !== "ALL") params.set("method", query.method);
+  if (query.q?.trim()) params.set("q", query.q.trim());
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.pageSize !== undefined) params.set("pageSize", String(query.pageSize));
+  const suffix = params.toString();
+  return apiRequest<AdminPaymentsResponse>(
+    suffix ? `/payments/admin?${suffix}` : "/payments/admin",
+    {
+      method: "GET",
+    },
+  );
+};

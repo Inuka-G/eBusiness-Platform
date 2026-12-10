@@ -5,8 +5,11 @@ import {
   applyPayHereNotification,
   createDemoOrderForCustomer,
   createOrReusePendingPayHerePayment,
+  findAdminPayments,
   findOrderForPayment,
   findOrdersForCustomer,
+  type AdminPaymentListQuery,
+  type AdminPaymentListResult,
   type ApplyNotificationParams,
   type ApplyNotificationResult,
   type CreateDemoOrderCustomerInput,
@@ -124,6 +127,9 @@ export interface PayHereServiceDeps {
   createDemoOrder?: (
     customer: CreateDemoOrderCustomerInput,
   ) => Promise<OrderForPayment>;
+  listAdminPayments?: (
+    query: AdminPaymentListQuery,
+  ) => Promise<AdminPaymentListResult>;
 }
 
 const md5Upper = (value: string): string =>
@@ -278,6 +284,7 @@ const defaultDeps: PayHereServiceDeps = {
   createOrReusePendingPayment: createOrReusePendingPayHerePayment,
   applyNotification: applyPayHereNotification,
   createDemoOrder: createDemoOrderForCustomer,
+  listAdminPayments: findAdminPayments,
 };
 
 export const createPayHereService = (
@@ -636,12 +643,34 @@ export const createPayHereService = (
     };
   };
 
+  const listAdminPayments = async (
+    user: AuthenticatedUser,
+    query: AdminPaymentListQuery,
+  ): Promise<AdminPaymentListResult> => {
+    if (user.role !== "OWNER") {
+      throw new PayHereServiceError(
+        403,
+        "Only kitchen owners can view all payment records",
+      );
+    }
+
+    if (!deps.listAdminPayments) {
+      throw new PayHereServiceError(
+        500,
+        "Admin payment repository handler is not configured",
+      );
+    }
+
+    return deps.listAdminPayments(query);
+  };
+
   return {
     createPaymentSession,
     handleNotification,
     getOrderPaymentStatus,
     listCustomerOrdersForCheckout,
     createSandboxDemoOrder,
+    listAdminPayments,
   };
 };
 

@@ -6,6 +6,7 @@ import {
 import logger from "../utils/logger.js";
 import {
   PaymentValidationError,
+  validateAdminPaymentsQuery,
   validateCreatePaymentInput,
   validateOrderIdParam,
   validatePayHereNotifyInput,
@@ -48,6 +49,7 @@ export const createPaymentController = (
     | "getOrderPaymentStatus"
     | "listCustomerOrdersForCheckout"
     | "createSandboxDemoOrder"
+    | "listAdminPayments"
   > = payHereService,
 ) => {
   const createPayment = async (req: Request, res: Response): Promise<void> => {
@@ -185,12 +187,42 @@ export const createPaymentController = (
     }
   };
 
+  const listAdminPayments = async (
+    req: Request,
+    res: Response,
+  ): Promise<void> => {
+    try {
+      if (!req.user) {
+        res.status(401).json({
+          success: false,
+          message: "Authentication required",
+        });
+        return;
+      }
+
+      const query = validateAdminPaymentsQuery(req.query);
+      const result = await service.listAdminPayments(req.user, query);
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      handlePaymentError(
+        res,
+        error,
+        "payment.controller.adminList",
+        "Failed to list payment records",
+      );
+    }
+  };
+
   return {
     createPayment,
     handlePayHereNotify,
     getPaymentStatus,
     listOrdersForCheckout,
     createDemoOrder,
+    listAdminPayments,
   };
 };
 
@@ -200,4 +232,5 @@ export const {
   getPaymentStatus,
   listOrdersForCheckout,
   createDemoOrder,
+  listAdminPayments,
 } = createPaymentController();

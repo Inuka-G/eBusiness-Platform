@@ -3,6 +3,7 @@ import {
   Cormorant_Garamond,
   PT_Mono,
   PT_Sans,
+  Playfair_Display,
   Plus_Jakarta_Sans,
 } from "next/font/google";
 import { CartProvider } from "@/components/cart/CartProvider";
@@ -27,6 +28,13 @@ const ptSans = PT_Sans({
   weight: ["400", "700"],
 });
 
+const playfair = Playfair_Display({
+  variable: "--font-playfair",
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  style: ["normal", "italic"],
+});
+
 const ptMono = PT_Mono({
   variable: "--font-pt-mono",
   subsets: ["latin"],
@@ -43,7 +51,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${plusJakartaSans.variable} ${cormorant.variable} ${ptSans.variable} ${ptMono.variable} h-full antialiased`}
+      data-scroll-behavior="smooth"
+      className={`${plusJakartaSans.variable} ${cormorant.variable} ${playfair.variable} ${ptSans.variable} ${ptMono.variable} h-full antialiased`}
     >
       <head>
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
