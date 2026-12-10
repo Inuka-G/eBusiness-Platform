@@ -61,9 +61,10 @@ export default function QuotationView({ order, onUpdated }: { order: CustomOrder
       {!quotation && <p className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">The owner is reviewing ingredients and costs. Your quotation will appear here.</p>}
       {quotation && (
         <div className="mt-5">
-          <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl bg-primary p-4 text-white">
-            <div><span className="text-xs opacity-80">Total quoted price</span><p className="text-2xl font-bold">{formatLKR(quotation.totalQuotedPrice)}</p></div>
-            <div className="text-right"><span className="text-xs opacity-80">50% advance after acceptance</span><p className="text-xl font-bold">{formatLKR(quotation.advancePayment)}</p></div>
+          <div className="rounded-xl bg-primary p-4 text-white">
+            <span className="text-xs opacity-80">Total quoted price</span>
+            <p className="mt-1 text-2xl font-bold">{formatLKR(quotation.totalQuotedPrice)}</p>
+            <p className="mt-2 text-xs opacity-80">A 50% advance is due after you accept the quotation.</p>
           </div>
           {quotation.notes && <p className="mt-3 whitespace-pre-line text-sm text-on-surface-variant"><b>Owner notes:</b> {quotation.notes}</p>}
           {quotation.status === "SENT" && (
