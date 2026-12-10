@@ -8,7 +8,6 @@ const navigationItems = [
   { label: "Home", href: "/" },
   { label: "Menu", href: "/products" },
   { label: "Custom Orders", href: "/custom-order" },
-  { label: "Track Order", href: "/orders" },
   { label: "Our Story", href: "/#our-story" },
 ] as const;
 

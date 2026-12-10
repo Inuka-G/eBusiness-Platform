@@ -143,12 +143,6 @@ export default function Home() {
             >
               Custom Orders
             </Link>
-            <Link
-              href="/orders"
-              className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
-            >
-              My Orders
-            </Link>
             <a
               href="#our-story"
               className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
@@ -195,12 +189,6 @@ export default function Home() {
                   href="/custom-order"
                 >
                   Custom Orders
-                </Link>
-                <Link
-                  className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
-                  href="/orders"
-                >
-                  My Orders
                 </Link>
                 <a
                   className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
@@ -543,9 +531,6 @@ export default function Home() {
               </Link>
               <Link className="hover:text-white" href="/orders">
                 View Quotation
-              </Link>
-              <Link className="hover:text-white" href="/orders">
-                Track Your Order
               </Link>
             </div>
           </div>

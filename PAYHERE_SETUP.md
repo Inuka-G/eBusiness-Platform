@@ -75,6 +75,19 @@ Copy the `https://....trycloudflare.com` URL into `BACKEND_PUBLIC_URL`.
 
 Restart the backend server after updating `BACKEND_PUBLIC_URL`. Every payment session created via `POST /api/payments/create` will automatically pass `${BACKEND_PUBLIC_URL}/api/payments/notify` as `notify_url`.
 
+### Option C: Local Testing Without a Tunnel (Signed Webhook CLI)
+
+PayHere's cloud servers cannot reach `http://localhost:5050` without a tunnel or deployed public URL. If you do not want to run a tunnel during local development, you can trigger an authentic `md5sig`-signed `POST http://localhost:5050/api/payments/notify` request from your `server/` directory while the checkout page is waiting for confirmation:
+
+```bash
+cd server
+npm run payhere:notify -- <orderIdOrOrderNumber>
+# Optional status codes: 2 (PAID, default), -1 (CANCELLED), -2 (FAILED)
+npm run payhere:notify -- ORD-D1A91546FAB1 2
+```
+
+This tests the real `/api/payments/notify` endpoint, `md5sig` signature validation, amount/merchant checks, and PostgreSQL updates without altering frontend security.
+
 ## 6. Sandbox Testing Instructions
 
 When the PayHere Onsite Checkout popup opens in Sandbox mode (`PAYHERE_SANDBOX="true"`), use the official PayHere Sandbox test cards:

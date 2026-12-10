@@ -6,6 +6,12 @@ export type PaymentStatus =
   | "CANCELLED"
   | "REFUNDED";
 
+export type PaymentMethod =
+  | "CASH"
+  | "BANK_TRANSFER"
+  | "CARD"
+  | "ONLINE";
+
 export interface PayHereCheckoutPayload {
   sandbox: boolean;
   merchant_id: string;
@@ -114,6 +120,67 @@ export interface CustomerCheckoutOrderSummary {
   paymentStatus: PaymentStatus;
   hasPaid: boolean;
   itemCount: number;
+}
+
+export interface AdminPaymentOrderItem {
+  id: string;
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export interface AdminPaymentRecord extends PaymentRecordSummary {
+  method: PaymentMethod;
+  order: {
+    id: string;
+    orderNumber: string;
+    orderType: string;
+    status: string;
+    deliveryMethod: string;
+    subtotal: number;
+    deliveryFee: number;
+    discountAmount: number;
+    totalAmount: number;
+    customer: {
+      id: string;
+      name: string;
+      email: string | null;
+      phone: string | null;
+    };
+    items: AdminPaymentOrderItem[];
+  };
+}
+
+export interface AdminPaymentSummary {
+  totalPayments: number;
+  paidCount: number;
+  pendingCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  refundedCount: number;
+  partialCount: number;
+  totalPaidAmount: number;
+  totalPendingAmount: number;
+}
+
+export interface AdminPaymentsQuery {
+  status?: PaymentStatus | "ALL";
+  method?: PaymentMethod | "ALL";
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AdminPaymentsResponse {
+  items: AdminPaymentRecord[];
+  summary: AdminPaymentSummary;
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
 }
 
 export interface PayHereGlobal {

@@ -4,6 +4,7 @@ import type {
   OrderType,
   PaymentMethod,
   PaymentStatus,
+  Prisma,
 } from "@prisma/client";
 import prisma from "../config/database.js";
 
@@ -570,4 +571,233 @@ export const createDemoOrderForCustomer = async (
       payments: created.payments.map(mapPayment),
     };
   });
+};
+
+export interface AdminPaymentOrderItem {
+  id: string;
+  itemName: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export interface AdminPaymentRecord extends PaymentRecord {
+  order: {
+    id: string;
+    orderNumber: string;
+    orderType: OrderType;
+    status: OrderStatus;
+    deliveryMethod: DeliveryMethod;
+    subtotal: number;
+    deliveryFee: number;
+    discountAmount: number;
+    totalAmount: number;
+    customer: {
+      id: string;
+      name: string;
+      email: string | null;
+      phone: string | null;
+    };
+    items: AdminPaymentOrderItem[];
+  };
+}
+
+export interface AdminPaymentSummary {
+  totalPayments: number;
+  paidCount: number;
+  pendingCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  refundedCount: number;
+  partialCount: number;
+  totalPaidAmount: number;
+  totalPendingAmount: number;
+}
+
+export interface AdminPaymentListQuery {
+  status?: PaymentStatus;
+  method?: PaymentMethod;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AdminPaymentListResult {
+  items: AdminPaymentRecord[];
+  summary: AdminPaymentSummary;
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
+}
+
+export const findAdminPayments = async (
+  query: AdminPaymentListQuery = {},
+): Promise<AdminPaymentListResult> => {
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? 25;
+  const skip = (page - 1) * pageSize;
+
+  const where: Prisma.PaymentWhereInput = {};
+  if (query.status) {
+    where.status = query.status;
+  }
+  if (query.method) {
+    where.method = query.method;
+  }
+  if (query.q) {
+    const search = query.q.trim();
+    if (search.length > 0) {
+      where.OR = [
+        { payherePaymentId: { contains: search, mode: "insensitive" } },
+        { referenceNumber: { contains: search, mode: "insensitive" } },
+        { notes: { contains: search, mode: "insensitive" } },
+        { order: { orderNumber: { contains: search, mode: "insensitive" } } },
+        {
+          order: {
+            customer: { name: { contains: search, mode: "insensitive" } },
+          },
+        },
+        {
+          order: {
+            customer: { phone: { contains: search, mode: "insensitive" } },
+          },
+        },
+        {
+          order: {
+            customer: { email: { contains: search, mode: "insensitive" } },
+          },
+        },
+      ];
+    }
+  }
+
+  const [payments, totalItems, groupedSummary] = await prisma.$transaction([
+    prisma.payment.findMany({
+      where,
+      skip,
+      take: pageSize,
+      orderBy: [
+        { paidAt: { sort: "desc", nulls: "last" } },
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            orderType: true,
+            status: true,
+            deliveryMethod: true,
+            subtotal: true,
+            deliveryFee: true,
+            discountAmount: true,
+            totalAmount: true,
+            customer: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                phone: true,
+              },
+            },
+            items: {
+              select: {
+                id: true,
+                itemName: true,
+                quantity: true,
+                unitPrice: true,
+                subtotal: true,
+              },
+              orderBy: { id: "asc" },
+            },
+          },
+        },
+      },
+    }),
+    prisma.payment.count({ where }),
+    prisma.payment.groupBy({
+      by: ["status"],
+      orderBy: { status: "asc" },
+      _count: { _all: true },
+      _sum: { amount: true },
+    }),
+  ]);
+
+  const summary: AdminPaymentSummary = {
+    totalPayments: 0,
+    paidCount: 0,
+    pendingCount: 0,
+    failedCount: 0,
+    cancelledCount: 0,
+    refundedCount: 0,
+    partialCount: 0,
+    totalPaidAmount: 0,
+    totalPendingAmount: 0,
+  };
+
+  for (const row of groupedSummary) {
+    const count =
+      typeof row._count === "object" && row._count !== null
+        ? (row._count._all ?? 0)
+        : 0;
+    const sumAmount = Number(row._sum?.amount ?? 0);
+    summary.totalPayments += count;
+
+    switch (row.status) {
+      case "PAID":
+        summary.paidCount = count;
+        summary.totalPaidAmount = sumAmount;
+        break;
+      case "PENDING":
+        summary.pendingCount = count;
+        summary.totalPendingAmount = sumAmount;
+        break;
+      case "FAILED":
+        summary.failedCount = count;
+        break;
+      case "CANCELLED":
+        summary.cancelledCount = count;
+        break;
+      case "REFUNDED":
+        summary.refundedCount = count;
+        break;
+      case "PARTIAL":
+        summary.partialCount = count;
+        break;
+    }
+  }
+
+  return {
+    items: payments.map((payment) => ({
+      ...mapPayment(payment),
+      order: {
+        id: payment.order.id,
+        orderNumber: payment.order.orderNumber,
+        orderType: payment.order.orderType,
+        status: payment.order.status,
+        deliveryMethod: payment.order.deliveryMethod,
+        subtotal: Number(payment.order.subtotal),
+        deliveryFee: Number(payment.order.deliveryFee),
+        discountAmount: Number(payment.order.discountAmount),
+        totalAmount: Number(payment.order.totalAmount),
+        customer: payment.order.customer,
+        items: payment.order.items.map((item) => ({
+          ...item,
+          unitPrice: Number(item.unitPrice),
+          subtotal: Number(item.subtotal),
+        })),
+      },
+    })),
+    summary,
+    pagination: {
+      page,
+      pageSize,
+      totalItems,
+      totalPages: Math.max(1, Math.ceil(totalItems / pageSize)),
+    },
+  };
 };
