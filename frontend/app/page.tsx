@@ -531,8 +531,11 @@ export default function Home() {
               <Link className="hover:text-white" href="/custom-order">
                 Custom Food Orders
               </Link>
-              <Link className="hover:text-white" href="/orders">
-                View Quotation
+              <Link className="hover:text-white" href="/#our-story">
+                Our Story
+              </Link>
+              <Link className="hover:text-white" href="/#google-reviews">
+                Reviews
               </Link>
             </div>
           </div>
