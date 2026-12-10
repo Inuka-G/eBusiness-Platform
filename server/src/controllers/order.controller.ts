@@ -1,4 +1,5 @@
-import type { Request, Response } from "express";
+﻿import type { Request, Response } from "express";
+import { notifyCustomer } from "../modules/notifications/notification.service.js";
 import { getOrderDetails, InvalidOrderRequest, listOrders } from "../services/order.service.js";
 import { OrderReviewError, reviewStandardOrder, type OrderReviewIntegrations } from "../services/orderReview.service.js";
 import { advanceOrder, type OrderLifecycleIntegrations } from "../services/orderLifecycle.service.js";
@@ -212,6 +213,18 @@ export const submitStandardOrder = async (
 
   try {
     const order = await createStandardOrder(req.user, input);
+
+    if (req.user.email) {
+      void notifyCustomer({
+        type: "ORDER_RECEIVED",
+        recipientEmail: req.user.email,
+        customerName: req.user.name,
+        subject: `Order received - ${order.orderNumber}`,
+        message: `We have received your order ${order.orderNumber}. Your order total is LKR ${order.totalAmount.toFixed(2)}. It is now awaiting owner review.`,
+      }).catch((error: unknown) => {
+        console.error("Order notification failed:", error);
+      });
+    }
     res.status(201).json({ success: true, data: order });
   } catch (error) {
     if (error instanceof OrderServiceError) {
@@ -225,3 +238,4 @@ export const submitStandardOrder = async (
     });
   }
 };
+

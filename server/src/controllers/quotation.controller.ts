@@ -1,4 +1,5 @@
-import type { Request, Response } from "express";
+﻿import type { Request, Response } from "express";
+import { notifyCustomer } from "../modules/notifications/notification.service.js";
 import {
   QuotationServiceError,
   createCustomOrderRequest,
@@ -55,7 +56,21 @@ export const upsertQuotation = async (req: Request, res: Response) => {
 
 export const markQuotationSent = async (req: Request, res: Response) => {
   try {
-    res.json({ success: true, data: await sendQuotation(routeParam(req.params.quotationId)) });
+    const data = await sendQuotation(routeParam(req.params.quotationId));
+
+    if (data?.customer?.email && data.quotation) {
+      void notifyCustomer({
+        type: "QUOTATION_SENT",
+        recipientEmail: data.customer.email,
+        customerName: data.customer.name,
+        subject: `Your custom quotation - ${data.quotation.quotationNumber}`,
+        message: `Your custom quotation ${data.quotation.quotationNumber} is ready. The quoted total is LKR ${data.quotation.totalQuotedPrice.toFixed(2)}. Please visit Hasi's Home Made to review your quotation.`,
+      }).catch((error: unknown) => {
+        console.error("Quotation notification failed:", error);
+      });
+    }
+
+    res.json({ success: true, data });
   } catch (error) { handleError(res, error); }
 };
 
@@ -74,3 +89,4 @@ export const customerResponse = async (req: Request, res: Response) => {
     res.json({ success: true, data });
   } catch (error) { handleError(res, error); }
 };
+

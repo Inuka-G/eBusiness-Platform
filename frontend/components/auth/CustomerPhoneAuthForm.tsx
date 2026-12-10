@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -220,7 +220,15 @@ export default function CustomerPhoneAuthForm({
               : "Continue to Storefront"}
           </button>
 
-          <button
+                    {user.role === "CUSTOMER" && (
+            <Link
+              href="/profile"
+              className="flex h-11 items-center justify-center rounded-lg border border-outline-variant bg-surface-container-low px-4 text-sm font-bold text-on-surface transition-colors hover:bg-surface-container"
+            >
+              Update Email & Profile
+            </Link>
+          )}
+<button
             type="button"
             onClick={() => void signOut()}
             className="flex h-11 items-center justify-center rounded-lg border border-outline-variant bg-surface-container-low px-4 text-sm font-bold text-on-surface transition-colors hover:bg-surface-container"
@@ -406,3 +414,5 @@ export default function CustomerPhoneAuthForm({
     </div>
   );
 }
+
+
