@@ -652,15 +652,31 @@ export default function PayHereCheckout({
                 </div>
 
                 <div className="mt-5 flex justify-end">
-                  <Link
-                    href={`/checkout/${order.orderId}`}
-                    className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-primary-container"
-                  >
-                    <span className="material-symbols-outlined text-lg">
-                      {order.hasPaid ? "receipt_long" : "payments"}
-                    </span>
-                    {order.hasPaid ? "View Receipt" : "Proceed to Pay"}
-                  </Link>
+                  {order.hasPaid ? (
+                    <Link
+                      href={`/checkout/${order.orderId}`}
+                      className="inline-flex items-center gap-2 rounded-md border border-outline-variant px-4 py-2 text-sm font-bold transition-colors hover:bg-surface-container"
+                    >
+                      <span className="material-symbols-outlined text-lg">receipt_long</span>
+                      View Receipt
+                    </Link>
+                  ) : order.orderStatus === "CONFIRMED" || order.orderNumber.startsWith("ORD-DEMO-") ? (
+                    <Link
+                      href={`/checkout/${order.orderId}`}
+                      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-primary-container"
+                    >
+                      <span className="material-symbols-outlined text-lg">payments</span>
+                      {order.orderNumber.startsWith("ORD-DEMO-") ? "Proceed to Sandbox Pay" : "Proceed to Pay"}
+                    </Link>
+                  ) : (
+                    <p className="text-sm text-on-surface-variant">
+                      {order.orderStatus === "PENDING_REVIEW" || order.orderStatus === "QUOTED"
+                        ? "Waiting for owner confirmation"
+                        : order.orderStatus === "CANCELLED"
+                          ? "Order cancelled"
+                          : "Payment is not available for this order status"}
+                    </p>
+                  )}
                 </div>
               </div>
             ))}
@@ -783,7 +799,7 @@ export default function PayHereCheckout({
                   </span>
                   <div className="space-y-1">
                     <h2 className="font-headline text-2xl font-bold text-on-surface">
-                      Payment Confirmed
+                      Payment Successful
                     </h2>
                     <p className="text-sm text-on-surface-variant">
                       {statusNotice ||
@@ -1048,6 +1064,12 @@ export default function PayHereCheckout({
                 {orderData.orderStatus === "CANCELLED" ? (
                   <p className="text-sm font-bold text-error">
                     This order has been cancelled and can no longer be paid.
+                  </p>
+                ) : orderData.orderStatus !== "CONFIRMED" &&
+                  !orderData.orderNumber.startsWith("ORD-DEMO-") &&
+                  uiState !== "paid" ? (
+                  <p className="rounded-lg bg-surface-container-low p-4 text-center text-sm text-on-surface-variant">
+                    PayHere checkout becomes available after Hasi confirms your order.
                   </p>
                 ) : uiState !== "paid" ? (
                   <button

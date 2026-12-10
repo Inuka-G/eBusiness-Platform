@@ -3,6 +3,7 @@ import { getOrderDetails, InvalidOrderRequest, listOrders } from "../services/or
 import { OrderReviewError, reviewStandardOrder, type OrderReviewIntegrations } from "../services/orderReview.service.js";
 import { advanceOrder, type OrderLifecycleIntegrations } from "../services/orderLifecycle.service.js";
 import { cancelOrder, type OrderCancellationIntegrations } from "../services/orderCancellation.service.js";
+import { InventoryError } from "../services/inventory.service.js";
 import {
   createPickMeTrackingVerifier,
   prismaOrderTrackingPersistence,
@@ -93,10 +94,19 @@ export function createOrderReviewHandler(options: OrderReviewRouteOptions) {
           : await reviewStandardOrder(req.params.id, body, ownerId, options.integrations);
       res.status(200).json({ success: true, data });
     } catch (error) {
+      if (error instanceof InvalidOrderRequest) {
+        sendOrderError(res, error, "Failed to review order");
+        return;
+      }
+      if (error instanceof InventoryError && error.statusCode >= 400 && error.statusCode < 500) {
+        res.status(error.statusCode).json({ success: false, message: error.message });
+        return;
+      }
       if (error instanceof OrderReviewError) {
         res.status(error.status).json({ success: false, message: error.message });
         return;
       }
+      console.error("Failed to review order:", error);
       sendOrderError(res, error, "Failed to review order");
     }
   };
