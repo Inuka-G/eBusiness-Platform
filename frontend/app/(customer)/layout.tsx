@@ -165,8 +165,7 @@ export default function CustomerLayout({
           <div>
             <h3 className="font-bold">Contact Kitchen</h3>
             <div className="mt-3 space-y-2 leading-6 text-white/70">
-              <p className="tabular-nums">+94 77 458 9210</p>
-              <p>hello@hasishomemade.lk</p>
+              <p className="tabular-nums">+94 71 468 88 62</p>
               <p>No. 42, Temple Road, Dalugama, Kelaniya</p>
             </div>
           </div>
