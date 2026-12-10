@@ -95,6 +95,13 @@ enum DiscountType {
   FIXED
 }
 
+enum PromotionOfferType {
+  DISCOUNT
+  BUY_ONE_GET_ONE
+  FREE_DELIVERY
+  CUSTOM
+}
+
 // ---------------------------------------------------------------------------
 // Models
 // ---------------------------------------------------------------------------
@@ -412,6 +419,7 @@ model Expense {
 model Promotion {
   id             String       @id @default(cuid())
   title          String
+  offerType      PromotionOfferType @default(DISCOUNT)
   code           String?      @unique
   description    String?
   discountType   DiscountType

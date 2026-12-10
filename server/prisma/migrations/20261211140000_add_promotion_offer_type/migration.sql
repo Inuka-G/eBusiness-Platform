@@ -1,0 +1,4 @@
+CREATE TYPE "PromotionOfferType" AS ENUM ('DISCOUNT', 'BUY_ONE_GET_ONE', 'FREE_DELIVERY', 'CUSTOM');
+
+ALTER TABLE "Promotion"
+ADD COLUMN "offerType" "PromotionOfferType" NOT NULL DEFAULT 'DISCOUNT';
