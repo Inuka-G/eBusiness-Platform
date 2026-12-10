@@ -24,7 +24,26 @@ router.use("/auth", authRoutes);
 router.use("/finance", financeRoutes);
 router.use("/inventory", inventoryRoutes);
 router.use("/payments", paymentRoutes);
-router.use("/orders", createOrderRouter(authenticate, requireRole("OWNER")));
+router.use("/orders", createOrderRouter(authenticate, requireRole("OWNER"), {
+  getVerifiedOwnerId: (req) => req.user?.id,
+  integrations: {
+    confirmation: {
+      paymentWorkflow: "owner-confirmation-first",
+      checkDeliveryDate: async (_tx, order) => {
+        const deliveryDate = order.requestedDate ?? order.deliveryDate;
+        if (!deliveryDate) return "ineligible";
+        const requestedDay = Date.UTC(
+          deliveryDate.getUTCFullYear(),
+          deliveryDate.getUTCMonth(),
+          deliveryDate.getUTCDate(),
+        );
+        const today = new Date();
+        const todayStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+        return requestedDay >= todayStart ? "eligible" : "ineligible";
+      },
+    },
+  },
+}));
 router.use("/quotations", quotationRoutes);
 router.use("/orders", orderRoutes);
 router.use("/products", productRoutes);

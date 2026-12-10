@@ -283,13 +283,21 @@ export default function StandardCheckoutForm() {
             Payment preference: {PAYMENT_METHODS.find((method) => method.value === success.paymentMethod)?.label}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => router.push("/products")}
-          className="mt-7 rounded-lg bg-primary px-6 py-3 text-sm font-bold text-white transition hover:bg-primary-container"
-        >
-          Continue browsing
-        </button>
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/orders"
+            className="rounded-lg bg-primary px-6 py-3 text-sm font-bold text-white transition hover:bg-primary-container"
+          >
+            Track my order
+          </Link>
+          <button
+            type="button"
+            onClick={() => router.push("/products")}
+            className="rounded-lg border border-outline-variant px-6 py-3 text-sm font-bold text-on-surface transition hover:bg-surface-container"
+          >
+            Continue browsing
+          </button>
+        </div>
       </section>
     );
   }

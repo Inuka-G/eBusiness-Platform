@@ -74,7 +74,7 @@ const createHarness = (initialOrder?: Partial<OrderForPayment>): TestHarness => 
     orderNumber: "ORD-2026-1001",
     customerId: "cust_1",
     orderType: "STANDARD",
-    status: "PENDING_REVIEW",
+    status: "CONFIRMED",
     deliveryMethod: "PICKME_FLASH",
     deliveryAddress: "No. 12, Galle Road, Colombo 03",
     deliveryPhone: "+94771234567",
@@ -83,7 +83,7 @@ const createHarness = (initialOrder?: Partial<OrderForPayment>): TestHarness => 
     subtotal: 2500,
     discountAmount: 0,
     totalAmount: 2850,
-    confirmedAt: null,
+    confirmedAt: new Date("2026-12-01T00:00:00.000Z"),
     customer: {
       id: "cust_1",
       name: "Kavindi Perera",
@@ -359,7 +359,7 @@ test("1. Successful sandbox payment creates signed payload and marks order PAID 
   assert.equal(notifyRes.statusCode, 200);
   const notifyData = (notifyRes.body as { data: { status: PaymentStatus; orderConfirmed: boolean } }).data;
   assert.equal(notifyData.status, "PAID");
-  assert.equal(notifyData.orderConfirmed, true);
+  assert.equal(notifyData.orderConfirmed, false);
   assert.equal(orders.get("ord_1001")?.status, "CONFIRMED");
 
   const statusReq = {
@@ -377,6 +377,23 @@ test("1. Successful sandbox payment creates signed payload and marks order PAID 
   assert.equal(statusData.paymentStatus, "PAID");
   assert.equal(statusData.hasPaid, true);
   assert.equal(statusData.payment.payherePaymentId, "320025123456");
+});
+
+test("payment session cannot be created until the owner confirms the order", async () => {
+  const { controller, payments } = createHarness({ status: "PENDING_REVIEW", confirmedAt: null });
+  const response = makeMockRes();
+
+  await controller.createPayment(
+    { user: makeUser(), body: { orderId: "ord_1001" } } as unknown as Request,
+    response,
+  );
+
+  assert.equal(response.statusCode, 409);
+  assert.equal(
+    (response.body as { message: string }).message,
+    "Payment is available after Hasi confirms your order.",
+  );
+  assert.equal(payments.size, 0);
 });
 
 test("2. Failed payment (-2) records FAILED without confirming the order", async () => {
@@ -404,7 +421,7 @@ test("2. Failed payment (-2) records FAILED without confirming the order", async
     (notifyRes.body as { data: { status: PaymentStatus } }).data.status,
     "FAILED",
   );
-  assert.equal(orders.get("ord_1001")?.status, "PENDING_REVIEW");
+  assert.equal(orders.get("ord_1001")?.status, "CONFIRMED");
 });
 
 test("3. Cancelled checkout (-1) records CANCELLED without confirming the order", async () => {
@@ -432,7 +449,7 @@ test("3. Cancelled checkout (-1) records CANCELLED without confirming the order"
     (notifyRes.body as { data: { status: PaymentStatus } }).data.status,
     "CANCELLED",
   );
-  assert.equal(orders.get("ord_1001")?.status, "PENDING_REVIEW");
+  assert.equal(orders.get("ord_1001")?.status, "CONFIRMED");
 });
 
 test("4. Invalid payment signature (md5sig) is rejected with 400 and does not mark PAID", async () => {
@@ -459,7 +476,7 @@ test("4. Invalid payment signature (md5sig) is rejected with 400 and does not ma
     (notifyRes.body as { message: string }).message,
     "Invalid payment signature",
   );
-  assert.equal(orders.get("ord_1001")?.status, "PENDING_REVIEW");
+  assert.equal(orders.get("ord_1001")?.status, "CONFIRMED");
   assert.equal(Array.from(payments.values())[0]?.status, "PENDING");
 });
 
@@ -487,7 +504,7 @@ test("5. Incorrect payment amount is rejected with 400 even with valid signature
     (notifyRes.body as { message: string }).message,
     "Payment amount mismatch",
   );
-  assert.equal(orders.get("ord_1001")?.status, "PENDING_REVIEW");
+  assert.equal(orders.get("ord_1001")?.status, "CONFIRMED");
 });
 
 test("6. Incorrect merchant ID is rejected with 400", async () => {
@@ -508,7 +525,7 @@ test("6. Incorrect merchant ID is rejected with 400", async () => {
     (notifyRes.body as { message: string }).message,
     "Invalid merchant_id",
   );
-  assert.equal(orders.get("ord_1001")?.status, "PENDING_REVIEW");
+  assert.equal(orders.get("ord_1001")?.status, "CONFIRMED");
 });
 
 test("7. Duplicate notification is handled idempotently without duplicate confirmation", async () => {
@@ -545,7 +562,7 @@ test("7. Duplicate notification is handled idempotently without duplicate confir
     (duplicateRes.body as { data: { status: PaymentStatus } }).data.status,
     "PAID",
   );
-  assert.equal(confirmationHistoryCount.get("ord_1001"), 1);
+  assert.equal(confirmationHistoryCount.get("ord_1001") ?? 0, 0);
 });
 
 test("8. Unknown order ID returns 404 across create, notify, and status", async () => {

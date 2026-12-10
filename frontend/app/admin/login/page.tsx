@@ -173,26 +173,6 @@ function AdminLoginForm() {
           </form>
           )}
 
-          <div className="mt-6 flex flex-col gap-2 border-t border-outline-variant/50 pt-5 text-center text-sm text-on-surface-variant">
-            <p>
-              Need an owner account?{" "}
-              <Link
-                href="/admin/register"
-                className="font-bold text-primary hover:underline"
-              >
-                Register admin
-              </Link>
-            </p>
-            <p className="text-xs">
-              Customer ordering?{" "}
-              <Link
-                href="/login"
-                className="font-bold text-secondary hover:underline"
-              >
-                Sign in with Phone OTP
-              </Link>
-            </p>
-          </div>
         </div>
       </main>
 

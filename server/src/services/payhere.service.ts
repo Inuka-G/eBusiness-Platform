@@ -322,6 +322,15 @@ export const createPayHereService = (
       throw new PayHereServiceError(409, "This order has already been paid");
     }
 
+    const sandboxDemoOrder =
+      deps.config.sandbox && order.orderNumber.startsWith("ORD-DEMO-");
+    if (order.status !== "CONFIRMED" && !sandboxDemoOrder) {
+      throw new PayHereServiceError(
+        409,
+        "Payment is available after Hasi confirms your order.",
+      );
+    }
+
     const totalAmount = computeAuthoritativeOrderTotal(order);
     if (totalAmount <= 0) {
       throw new PayHereServiceError(

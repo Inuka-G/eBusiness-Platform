@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getOrderDetails, listOrders } from "@/lib/api/orders";
+import { confirmOrder, getOrderDetails, listOrders } from "@/lib/api/orders";
 import { formatLKR } from "@/lib/utils/currency";
-import type { OrderDetail, OrderStatus, OrderSummary } from "@/types/order";
+import type { OrderDetails, OrderStatus, OrderSummary } from "@/types/order";
 
 const statusOptions: { value: "PENDING_REVIEW" | "CONFIRMED" | "IN_PREPARATION" | "READY_FOR_DELIVERY" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED" | "ALL"; label: string }[] = [
   { value: "PENDING_REVIEW", label: "Pending review" },
@@ -43,9 +43,11 @@ export default function AdminOrdersPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<OrderDetails | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -91,6 +93,23 @@ export default function AdminOrdersPage() {
   }, []);
 
   const pendingCount = orders.filter((order) => order.status === "PENDING_REVIEW").length;
+
+  const handleConfirmOrder = async () => {
+    if (!selectedOrder || confirming) return;
+    setConfirming(true);
+    setConfirmError(null);
+    try {
+      const updated = await confirmOrder(selectedOrder.id);
+      setSelectedOrder((current) => current
+        ? { ...current, status: updated.status, confirmedAt: updated.confirmedAt }
+        : current);
+      setRefreshKey((value) => value + 1);
+    } catch (confirmFailure) {
+      setConfirmError(confirmFailure instanceof Error ? confirmFailure.message : "Could not confirm this order.");
+    } finally {
+      setConfirming(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-surface px-4 py-8 text-on-surface sm:px-8 lg:px-10">
@@ -180,7 +199,28 @@ export default function AdminOrdersPage() {
             </div>
             {detailLoading && <p className="py-8 text-sm text-on-surface-variant">Loading order details…</p>}
             {detailError && <p role="alert" className="py-8 text-sm text-error">{detailError}</p>}
-            {selectedOrder && <OrderDetailPanel order={selectedOrder} />}
+            {selectedOrder && (
+              <>
+                <OrderDetailPanel order={selectedOrder} />
+                {confirmError && <p role="alert" className="mt-5 rounded-lg bg-error-container/40 px-4 py-3 text-sm text-error">{confirmError}</p>}
+                {selectedOrder.status === "PENDING_REVIEW" && (
+                  <div className="mt-6 flex flex-col items-end gap-3 border-t border-outline-variant/50 pt-5">
+                    <p className="text-right text-xs text-on-surface-variant">
+                      Ingredient stock is not checked automatically. Verify availability before confirming.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmOrder()}
+                      disabled={confirming}
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-bold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <span className="material-symbols-outlined text-lg">check_circle</span>
+                      {confirming ? "Confirming order…" : "Confirm order"}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </section>
         </div>
       )}
@@ -219,7 +259,7 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
   );
 }
 
-function OrderDetailPanel({ order }: { order: OrderDetail }) {
+function OrderDetailPanel({ order }: { order: OrderDetails }) {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 rounded-xl bg-surface-container-low p-4 sm:grid-cols-2">

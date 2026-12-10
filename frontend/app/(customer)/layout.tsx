@@ -56,7 +56,7 @@ export default function CustomerLayout({
               href="/orders"
               className="text-sm font-bold text-on-surface-variant transition-colors hover:text-primary"
             >
-              Track Order
+              My Orders
             </Link>
             <Link
               href="/#our-story"
@@ -109,7 +109,7 @@ export default function CustomerLayout({
                   className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
                   href="/orders"
                 >
-                  Track Order
+                  My Orders
                 </Link>
                 <Link
                   className="rounded-lg px-3 py-2 text-sm hover:bg-surface-container-low"
@@ -148,10 +148,10 @@ export default function CustomerLayout({
                 Custom Food Orders
               </Link>
               <Link className="hover:text-white" href="/orders">
-                View Quotation
+                My Orders
               </Link>
-              <Link className="hover:text-white" href="/orders">
-                Track Your Order
+              <Link className="hover:text-white" href="/#our-story">
+                Our Story
               </Link>
             </div>
           </div>

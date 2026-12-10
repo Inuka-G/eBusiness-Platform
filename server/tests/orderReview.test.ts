@@ -166,6 +166,19 @@ test("confirms a standard order once, with reservation, timestamp and owner-attr
   assert.equal(f.committed.refunds, 0);
 });
 
+test("supports manual owner confirmation before payment without inventory reservation", async () => {
+  const f = fixture();
+  f.authorized.confirmation.paymentWorkflow = "owner-confirmation-first";
+  delete f.authorized.confirmation.checkPayment;
+  delete f.authorized.confirmation.reserveIngredients;
+
+  const result = await f.review(confirm);
+
+  assert.equal(result.status, "CONFIRMED");
+  assert.equal(f.reservationAttempts(), 0);
+  assert.equal(f.committed.updates[0].data.status, "CONFIRMED");
+});
+
 test("rejects a standard order once under the approved test policy and records its required refund handoff", async () => {
   const f = fixture();
   const result = await f.review(reject);
@@ -245,7 +258,7 @@ test("blocks confirmation for unavailable or deleted products and ineligible del
   }
 });
 
-test("blocks confirmation for ineligible payments or missing payment and inventory integrations", async () => {
+test("blocks payment-first confirmation when payment is ineligible or unavailable", async () => {
   const f = fixture();
   f.authorized.confirmation.checkPayment = async () => "ineligible";
   await assert.rejects(f.review(confirm), reviewError(409, /payment is not eligible/));
@@ -253,9 +266,6 @@ test("blocks confirmation for ineligible payments or missing payment and invento
   await assert.rejects(f.review(confirm), reviewError(503, /Payment eligibility/));
   delete f.authorized.confirmation.checkPayment;
   await assert.rejects(f.review(confirm), reviewError(503, /Payment eligibility/));
-  f.authorized.confirmation.checkPayment = async () => "eligible";
-  delete f.authorized.confirmation.reserveIngredients;
-  await assert.rejects(f.review(confirm), reviewError(503, /Inventory reservation/));
   assert.equal(f.committed.updates.length, 0);
   assert.equal(f.reservationAttempts(), 0);
 });
