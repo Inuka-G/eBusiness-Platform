@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import CartLink from "@/components/cart/CartLink";
 import GoogleReviews from "@/components/customer/GoogleReviews";
+import ActivePromotions from "@/components/customer/ActivePromotions";
 import KitchenFavourites from "@/components/customer/KitchenFavourites";
 
 const categories = [
@@ -304,10 +305,12 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-4 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
-            <div className="flex items-start gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container">
+        <ActivePromotions />
+
+        <section className="mx-auto max-w-7xl px-4 pb-12 pt-5 sm:px-6 lg:px-8 lg:pb-14 lg:pt-6">
+          <div className="grid items-center gap-6 rounded-3xl border border-[#E8D9C9] bg-[#FFFDFA] p-5 shadow-[0_10px_30px_rgba(91,58,37,0.06)] sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8 lg:p-8">
+            <div className="flex min-w-0 items-start gap-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container">
                 <span
                   className="delivery-truck-glide material-symbols-outlined"
                   aria-hidden="true"
@@ -328,7 +331,7 @@ export default function Home() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2.5 text-sm font-semibold">
+            <div className="flex flex-wrap gap-2.5 text-sm font-semibold lg:max-w-[590px] lg:justify-end">
               {[
                 "Dalugama",
                 "Kiribathgoda",
@@ -338,7 +341,7 @@ export default function Home() {
               ].map((area, index) => (
                 <span
                   key={area}
-                  className="group inline-flex items-center gap-2 rounded-full border border-outline-variant bg-white px-4 py-2 text-on-surface shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-secondary/60 hover:shadow-sm"
+                  className="group inline-flex items-center gap-2 rounded-full border border-[#E8D9C9] bg-[#F8F3EA] px-3.5 py-2.5 text-on-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-secondary/60 hover:bg-white hover:shadow-sm"
                 >
                   <span
                     className="delivery-area-dot h-2 w-2 rounded-full bg-secondary transition-transform duration-200 group-hover:scale-125"

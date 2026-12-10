@@ -13,6 +13,7 @@ const navigation = [
   { label: "Inventory", href: "/admin/inventory", icon: "inventory_2" },
   { label: "Delivery", href: "/admin/delivery", icon: "local_shipping" },
   { label: "Payments", href: "/admin/payments", icon: "payments" },
+  { label: "Promotions", href: "/admin/promotions", icon: "campaign" },
   { label: "Reports", href: "/admin/finance", icon: "bar_chart" },
 ];
 
