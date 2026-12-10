@@ -37,7 +37,7 @@ export default function AdminSidebar() {
   const initials = getInitials(displayName);
 
   return (
-    <aside className="hidden min-h-screen w-64 shrink-0 flex-col justify-between border-r border-outline-variant/50 bg-surface-container-low lg:flex">
+    <aside className="hidden min-h-screen w-64 shrink-0 flex-col justify-between border-r border-outline-variant/50 bg-surface-container-low print:hidden lg:flex">
       <div className="flex flex-col gap-8 p-6">
         <Link href="/admin" className="flex items-center gap-3">
           <img
