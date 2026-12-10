@@ -22,11 +22,11 @@ type AssessRefund = (
   order: ReviewOrder,
 ) => Promise<"required" | "not-required" | "unavailable">;
 
-// Proposed Member 4 contracts. Adapters must use the supplied transaction for
-// database work and must not make external calls. No production adapters are wired.
+// Transaction-bound policies used during order review. Owner-confirmation-first
+// can leave ingredient reservation to the owner; payment-first policies may require it.
 export interface OrderReviewIntegrations {
   confirmation?: {
-    paymentWorkflow: "payment-first";
+    paymentWorkflow: "payment-first" | "owner-confirmation-first";
     checkDeliveryDate(
       tx: Transaction,
       order: ReviewOrder & RequestedDelivery,
@@ -104,12 +104,13 @@ async function confirmationReservation(
   order: OrderForReview,
   policy: OrderReviewIntegrations["confirmation"],
 ) {
-  if (policy?.paymentWorkflow !== "payment-first") {
+  if (
+    policy?.paymentWorkflow !== "payment-first" &&
+    policy?.paymentWorkflow !== "owner-confirmation-first"
+  ) {
     throw new OrderReviewError(503, "Order confirmation policy is unavailable");
   }
-  const { checkPayment, reserveIngredients } = policy;
-  if (!checkPayment) throw new OrderReviewError(503, "Payment eligibility integration is unavailable");
-  if (!reserveIngredients) throw new OrderReviewError(503, "Inventory reservation integration is unavailable");
+  const { checkPayment } = policy;
   if (order.items.length === 0 || order.items.some((item) => item.product === null)) {
     throw new OrderReviewError(409, "Order contains no items or has a missing catalogue product");
   }
@@ -120,10 +121,13 @@ async function confirmationReservation(
   if (await policy.checkDeliveryDate(tx, { id, totalAmount, requestedDate, deliveryDate }) !== "eligible") {
     throw new OrderReviewError(409, "Requested delivery date is not eligible");
   }
-  const payment = await checkPayment(tx, { id, totalAmount });
-  if (payment === "unavailable") throw new OrderReviewError(503, "Payment eligibility integration is unavailable");
-  if (payment !== "eligible") throw new OrderReviewError(409, "Order payment is not eligible");
-  return reserveIngredients;
+  if (policy.paymentWorkflow === "payment-first") {
+    if (!checkPayment) throw new OrderReviewError(503, "Payment eligibility integration is unavailable");
+    const payment = await checkPayment(tx, { id, totalAmount });
+    if (payment === "unavailable") throw new OrderReviewError(503, "Payment eligibility integration is unavailable");
+    if (payment !== "eligible") throw new OrderReviewError(409, "Order payment is not eligible");
+  }
+  return policy.reserveIngredients;
 }
 
 export async function requireRefundHandoff<Writer>(

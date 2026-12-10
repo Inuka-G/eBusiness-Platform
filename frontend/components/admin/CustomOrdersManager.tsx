@@ -70,7 +70,6 @@ export default function CustomOrdersManager() {
   return (
     <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
       <header className="mb-7">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Member 5 workspace</p>
         <h1 className="mt-1 font-headline text-3xl font-bold">Customized Orders &amp; Quotations</h1>
         <p className="mt-2 max-w-3xl text-sm text-on-surface-variant">Turn customer ideas into accurate, profitable quotations using live inventory prices.</p>
       </header>

@@ -51,9 +51,6 @@ export default function AdminSidebar() {
             <span className="block font-headline text-xl font-bold text-on-surface">
               Hasi&apos;s Home Made
             </span>
-            <span className="text-xs font-bold text-tertiary">
-              Kitchen Admin
-            </span>
           </span>
         </Link>
 

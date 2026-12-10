@@ -1,5 +1,5 @@
 import { getFirebaseAuth } from "@/lib/auth/firebase";
-import { normalizeOrderFilters, validateOrderId, type CreateStandardOrderPayload, type CreateStandardOrderResponse, type OrderData, type OrderDetails, type PaginatedOrders } from "@/types/order";
+import { normalizeOrderFilters, validateOrderId, type CreateStandardOrderPayload, type CreateStandardOrderResponse, type OrderData, type OrderDetails, type OrderStatus, type OrderStatusActionResponse, type OrderType, type PaginatedOrders } from "@/types/order";
 import { ApiError, apiRequest } from "./client";
 import { createMockOrderData } from "./orders.mock";
 
@@ -58,19 +58,30 @@ export const createStandardOrder = (
   });
 
 export const listOrders = (query: {
-  status?: string;
-  orderType?: "STANDARD" | "CUSTOM";
+  status?: OrderStatus;
+  orderType?: OrderType;
   page?: number;
   pageSize?: number;
-} = {}): Promise<OrderListResponse> => {
+} = {}): Promise<PaginatedOrders> => {
   const params = new URLSearchParams();
   if (query.status) params.set("status", query.status);
   if (query.orderType) params.set("orderType", query.orderType);
   if (query.page) params.set("page", String(query.page));
   if (query.pageSize) params.set("pageSize", String(query.pageSize));
   const suffix = params.size ? `?${params.toString()}` : "";
-  return apiRequest<OrderListResponse>(`/orders${suffix}`);
+  return apiRequest<PaginatedOrders>(`/orders${suffix}`);
 };
 
-export const getOrderDetails = (id: string): Promise<OrderDetail> =>
-  apiRequest<OrderDetail>(`/orders/${encodeURIComponent(id)}`);
+export const getOrderDetails = (id: string): Promise<OrderDetails> =>
+  apiRequest<OrderDetails>(`/orders/${encodeURIComponent(id)}`);
+
+export const confirmOrder = (
+  id: string,
+): Promise<Extract<OrderStatusActionResponse, { status: "CONFIRMED" }>> =>
+  apiRequest<Extract<OrderStatusActionResponse, { status: "CONFIRMED" }>>(
+    `/orders/${encodeURIComponent(id)}/status`,
+    {
+  method: "PATCH",
+  body: JSON.stringify({ action: "confirm", expectedStatus: "PENDING_REVIEW" }),
+    },
+  );
