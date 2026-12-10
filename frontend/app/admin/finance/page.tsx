@@ -73,6 +73,7 @@ export default function FinancePage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [printMode, setPrintMode] = useState<"finance" | "lowStock">("finance");
 
   // Initialize current month and year after the component mounts.
   useEffect(() => {
@@ -169,6 +170,13 @@ export default function FinancePage() {
     (item) => item.isLowStock
   ).length;
 
+  const handlePrint = (mode: "finance" | "lowStock") => {
+    setPrintMode(mode);
+    setTimeout(() => {
+      window.print();
+    }, 50);
+  };
+
   const reportCards = [
     {
       title: "Gross Sales",
@@ -230,7 +238,7 @@ export default function FinancePage() {
       </div>
 
       {/* Month and year filters */}
-      <section className="flex flex-wrap items-end gap-4 rounded-lg border border-outline-variant/40 bg-surface-container-lowest p-5">
+      <section className="flex flex-wrap items-end gap-4 rounded-lg border border-outline-variant/40 bg-surface-container-lowest p-5 print:hidden">
         <div className="flex flex-col gap-2">
           <label
             htmlFor="report-month"
@@ -282,12 +290,24 @@ export default function FinancePage() {
           </select>
         </div>
 
-        <p className="pb-2 text-sm text-on-surface-variant">
+        <p className="pb-2 text-sm text-on-surface-variant print:hidden">
           Showing reports for{" "}
           <span className="font-bold text-primary">
             {selectedMonthLabel}
           </span>
         </p>
+
+        <button
+          type="button"
+          onClick={() => handlePrint("finance")}
+          disabled={loading}
+          className="ml-auto inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-sm font-bold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50 print:hidden"
+        >
+          <span className="material-symbols-outlined text-lg" aria-hidden="true">
+            download
+          </span>
+          Save as PDF
+        </button>
       </section>
 
       {/* Error message */}
@@ -301,6 +321,7 @@ export default function FinancePage() {
       )}
 
       {/* Financial summary cards */}
+      <div className="space-y-6 print:hidden">
       <section>
         <div className="mb-4">
           <h2 className="font-headline text-2xl font-bold text-on-surface">
@@ -650,13 +671,31 @@ export default function FinancePage() {
 
       {/* Current stock report */}
       <section className="rounded-lg border border-outline-variant/40 bg-surface-container-lowest p-6">
-        <h2 className="font-headline text-2xl font-bold text-on-surface">
-          Current Stock Report
-        </h2>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="font-headline text-2xl font-bold text-on-surface">
+              Current Stock Report
+            </h2>
 
-        <p className="mt-1 text-sm text-on-surface-variant">
-          Current ingredient availability and reorder levels
-        </p>
+            <p className="mt-1 text-sm text-on-surface-variant">
+              Current ingredient availability and reorder levels
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handlePrint("lowStock")}
+            disabled={loading || totalLowStock === 0}
+            title="Save low-stock items as PDF"
+            aria-label="Save low-stock items as PDF"
+            className="inline-flex items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm font-bold text-on-surface transition-colors hover:bg-surface-container disabled:opacity-50"
+          >
+            <span className="material-symbols-outlined text-lg" aria-hidden="true">
+              download
+            </span>
+            Low-Stock List ({totalLowStock})
+          </button>
+        </div>
 
         <div className="mt-5 overflow-x-auto">
           <table className="w-full min-w-[600px] text-left text-sm">
@@ -724,6 +763,128 @@ export default function FinancePage() {
             </tbody>
           </table>
         </div>
+      </section>
+      </div>
+
+      {/* Clean print-only report */}
+      <section className="hidden print:block print:pt-4">
+        {printMode === "finance" ? (
+          <>
+            <div className="border-b-2 border-neutral-800 pb-3">
+              <h2 className="text-xl font-bold text-neutral-900">
+                Monthly Financial Summary
+              </h2>
+              <p className="mt-1 text-sm text-neutral-600">
+                Hasi&apos;s Home Made &middot; Period: {selectedMonthLabel}
+              </p>
+            </div>
+
+            <table className="mt-6 w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-neutral-300 bg-neutral-100 text-left">
+                  <th className="px-4 py-3 font-bold text-neutral-800">Metric</th>
+                  <th className="px-4 py-3 text-right font-bold text-neutral-800">
+                    Amount / Count
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-200">
+                <tr>
+                  <td className="px-4 py-3 font-medium text-neutral-800">
+                    Total Orders ({selectedMonthLabel})
+                  </td>
+                  <td className="px-4 py-3 text-right font-semibold text-neutral-900">
+                    {formatNumber(dashboard?.totalOrders ?? 0)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-3 font-medium text-neutral-800">
+                    Gross Sales
+                  </td>
+                  <td className="px-4 py-3 text-right font-semibold text-neutral-900">
+                    {formatLKR(selectedSales)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-3 font-medium text-neutral-800">
+                    Monthly Expenses
+                  </td>
+                  <td className="px-4 py-3 text-right font-semibold text-neutral-900">
+                    {formatLKR(selectedExpenses)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-3 font-medium text-neutral-800">
+                    Estimated Profit
+                  </td>
+                  <td className="px-4 py-3 text-right font-semibold text-neutral-900">
+                    {formatLKR(estimatedProfit)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-3 font-medium text-neutral-800">
+                    Actual Profit Recorded
+                  </td>
+                  <td className="px-4 py-3 text-right font-semibold text-neutral-900">
+                    {formatLKR(actualProfit)}
+                  </td>
+                </tr>
+                <tr className="bg-neutral-50">
+                  <td className="px-4 py-3 font-bold text-neutral-900">
+                    Profit Difference
+                  </td>
+                  <td className="px-4 py-3 text-right font-bold text-neutral-900">
+                    {formatLKR(profit?.profitDifference ?? 0)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </>
+        ) : (
+          <>
+            <div className="border-b-2 border-neutral-800 pb-3">
+              <h2 className="text-xl font-bold text-neutral-900">
+                Low-Stock Items Report
+              </h2>
+              <p className="mt-1 text-sm text-neutral-600">
+                Hasi&apos;s Home Made &middot; Total Low-Stock Items: {totalLowStock}
+              </p>
+            </div>
+
+            <table className="mt-6 w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-neutral-300 bg-neutral-100 text-left">
+                  <th className="px-4 py-3 font-bold text-neutral-800">Ingredient</th>
+                  <th className="px-4 py-3 font-bold text-neutral-800">Unit</th>
+                  <th className="px-4 py-3 text-right font-bold text-neutral-800">
+                    Current Stock
+                  </th>
+                  <th className="px-4 py-3 text-right font-bold text-neutral-800">
+                    Reorder Level
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-200">
+                {stock
+                  .filter((item) => item.isLowStock)
+                  .map((item) => (
+                    <tr key={item.ingredientId}>
+                      <td className="px-4 py-3 font-medium text-neutral-800">
+                        {item.ingredientName}
+                      </td>
+                      <td className="px-4 py-3 text-neutral-700">{item.unit}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-neutral-900">
+                        {formatNumber(item.currentStock)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-neutral-900">
+                        {formatNumber(item.reorderLevel)}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </>
+        )}
       </section>
     </main>
   );
