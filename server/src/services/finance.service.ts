@@ -91,32 +91,58 @@ export const getMonthlySales = async (year: number) => {
   });
 };
 
-// Monthly expense breakdown for a selected year.
+// Monthly expense breakdown for a selected year (manual expenses + stock purchases).
 export const getMonthlyExpenses = async (year: number) => {
-  const expenses = await prisma.expense.findMany({
-    where: {
-      expenseDate: {
-        gte: new Date(year, 0, 1),
-        lt: new Date(year + 1, 0, 1),
+  const startDate = new Date(year, 0, 1);
+  const endDate = new Date(year + 1, 0, 1);
+
+  const [expenses, stockPurchases] = await Promise.all([
+    prisma.expense.findMany({
+      where: {
+        expenseDate: {
+          gte: startDate,
+          lt: endDate,
+        },
       },
-    },
-    select: {
-      amount: true,
-      expenseDate: true,
-    },
-  });
+      select: {
+        amount: true,
+        expenseDate: true,
+      },
+    }),
+    prisma.stockPurchase.findMany({
+      where: {
+        purchaseDate: {
+          gte: startDate,
+          lt: endDate,
+        },
+      },
+      select: {
+        totalCost: true,
+        purchaseDate: true,
+      },
+    }),
+  ]);
 
   return Array.from({ length: 12 }, (_, index) => {
     const monthExpenses = expenses.filter(
       (expense) => expense.expenseDate.getMonth() === index,
     );
+    const monthPurchases = stockPurchases.filter(
+      (purchase) => purchase.purchaseDate.getMonth() === index,
+    );
+
+    const expenseTotal = monthExpenses.reduce(
+      (total, expense) => total + Number(expense.amount),
+      0,
+    );
+    const purchaseTotal = monthPurchases.reduce(
+      (total, purchase) => total + Number(purchase.totalCost),
+      0,
+    );
 
     return {
       month: index + 1,
-      expenses: monthExpenses.reduce(
-        (total, expense) => total + Number(expense.amount),
-        0,
-      ),
+      expenses: expenseTotal + purchaseTotal,
     };
   });
 };
