@@ -8,13 +8,17 @@ import {
   getIngredientBatches,
   getIngredientById,
   getLowStockAlerts,
+  getOrderInventoryDetail,
   getOrderReservations,
+  getProductRecipe,
   listIngredients,
+  listOrdersWithInventoryTracking,
   listPurchaseBatches,
   listStockMovements,
   recordManualStockAdjustment,
   recordStockPurchase,
   reserveStockForOrder,
+  saveProductRecipe,
   updateIngredient,
 } from "../services/inventory.service.js";
 
@@ -306,5 +310,68 @@ export const getLowStockAlertsHandler = async (
     res.status(200).json({ success: true, data });
   } catch (error) {
     handleControllerError(res, error, "Failed to load low-stock alerts");
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Product Recipe Configuration
+// ---------------------------------------------------------------------------
+
+export const getProductRecipeHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const productId = getSingleParam(req.params.productId);
+    const data = await getProductRecipe(productId);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    handleControllerError(res, error, "Failed to load product recipe");
+  }
+};
+
+export const saveProductRecipeHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const productId = getSingleParam(req.params.productId);
+    const data = await saveProductRecipe(productId, req.body);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    handleControllerError(res, error, "Failed to save product recipe");
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Order Ingredient Tracking Cards & Order Detail
+// ---------------------------------------------------------------------------
+
+export const getOrdersTrackingHandler = async (
+  _req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const data = await listOrdersWithInventoryTracking();
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    handleControllerError(
+      res,
+      error,
+      "Failed to load orders with inventory tracking",
+    );
+  }
+};
+
+export const getOrderInventoryDetailHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const orderId = getSingleParam(req.params.orderId);
+    const data = await getOrderInventoryDetail(orderId);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    handleControllerError(res, error, "Failed to load order inventory details");
   }
 };

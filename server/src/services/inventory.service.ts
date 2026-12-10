@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import prisma from "../config/database.js";
 import {
   type IngredientFilters,
@@ -1736,4 +1737,1391 @@ export const listStockMovements = async (
     notes: movement.notes,
     createdAt: movement.createdAt,
   }));
+};
+
+// ---------------------------------------------------------------------------
+// Product Recipe Configuration (Standard Products -> RecipeItem)
+// ---------------------------------------------------------------------------
+
+export interface ProductRecipeItemSummary {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  unit: string;
+  quantity: number;
+  notes: string | null;
+  availableStock: number;
+  currentUnitPrice: number;
+  estimatedLineCost: number;
+}
+
+export interface ProductRecipeResponse {
+  product: {
+    id: string;
+    name: string;
+    category: string;
+    unit: string;
+    isAvailable: boolean;
+    estimatedCost: number;
+  };
+  items: ProductRecipeItemSummary[];
+  estimatedUnitIngredientCost: number;
+}
+
+export const getProductRecipe = async (
+  rawProductId: unknown,
+): Promise<ProductRecipeResponse> => {
+  const productId = parseNonEmptyString(rawProductId, "productId");
+
+  const product = await prisma.product.findUnique({
+    where: { id: productId },
+    select: {
+      id: true,
+      name: true,
+      category: true,
+      unit: true,
+      isAvailable: true,
+      estimatedCost: true,
+      recipeItems: {
+        include: { ingredient: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+
+  if (!product) {
+    throw new InventoryError(404, "Product not found");
+  }
+
+  let rawUnitCost = 0;
+  const items: ProductRecipeItemSummary[] = product.recipeItems.map((item) => {
+    const qty = roundQty(toNumber(item.quantity));
+    const currentUnitPrice = roundUnitPrice(
+      toNumber(item.ingredient.currentUnitPrice),
+    );
+    const currentStock = roundQty(toNumber(item.ingredient.currentStock));
+    const reservedStock = roundQty(toNumber(item.ingredient.reservedStock));
+    const availableStock = roundQty(Math.max(0, currentStock - reservedStock));
+    const estimatedLineCost = roundMoney(qty * currentUnitPrice);
+    rawUnitCost += qty * currentUnitPrice;
+
+    return {
+      id: item.id,
+      ingredientId: item.ingredientId,
+      ingredientName: item.ingredient.name,
+      unit: item.ingredient.unit,
+      quantity: qty,
+      notes: item.notes,
+      availableStock,
+      currentUnitPrice,
+      estimatedLineCost,
+    };
+  });
+
+  return {
+    product: {
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      unit: product.unit,
+      isAvailable: product.isAvailable,
+      estimatedCost: roundMoney(toNumber(product.estimatedCost)),
+    },
+    items,
+    estimatedUnitIngredientCost: roundMoney(rawUnitCost),
+  };
+};
+
+export const saveProductRecipe = async (
+  rawProductId: unknown,
+  rawInput: unknown,
+): Promise<ProductRecipeResponse> => {
+  const productId = parseNonEmptyString(rawProductId, "productId");
+
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
+    throw new InventoryError(400, "Request body must be a JSON object");
+  }
+
+  const record = rawInput as Record<string, unknown>;
+  if (!Array.isArray(record.items)) {
+    throw new InventoryError(400, "items must be an array");
+  }
+
+  const seenIngredients = new Set<string>();
+  const parsedItems: Array<{
+    ingredientId: string;
+    quantity: number;
+    notes: string | null;
+  }> = [];
+
+  for (let index = 0; index < record.items.length; index += 1) {
+    const rawItem = record.items[index];
+    if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) {
+      throw new InventoryError(400, `items[${index}] must be an object`);
+    }
+
+    const itemObj = rawItem as Record<string, unknown>;
+    const ingredientId = parseNonEmptyString(
+      itemObj.ingredientId,
+      `items[${index}].ingredientId`,
+    );
+
+    if (seenIngredients.has(ingredientId)) {
+      throw new InventoryError(400, "Duplicate ingredient in recipe");
+    }
+    seenIngredients.add(ingredientId);
+
+    const qty = Number(itemObj.quantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new InventoryError(
+        400,
+        `items[${index}].quantity must be a positive number`,
+      );
+    }
+
+    let notes: string | null = null;
+    if (itemObj.notes !== undefined && itemObj.notes !== null) {
+      if (typeof itemObj.notes !== "string") {
+        throw new InventoryError(400, `items[${index}].notes must be a string`);
+      }
+      notes = itemObj.notes.trim() || null;
+    }
+
+    parsedItems.push({
+      ingredientId,
+      quantity: roundQty(qty),
+      notes,
+    });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const product = await tx.product.findUnique({
+      where: { id: productId },
+      select: { id: true },
+    });
+    if (!product) {
+      throw new InventoryError(404, "Product not found");
+    }
+
+    const ingredientIds = parsedItems.map((item) => item.ingredientId);
+    const ingredients =
+      ingredientIds.length > 0
+        ? await findIngredientsByIds(ingredientIds, tx)
+        : [];
+    const ingredientMap = new Map(ingredients.map((item) => [item.id, item]));
+    const missingIds = ingredientIds.filter((id) => !ingredientMap.has(id));
+
+    if (missingIds.length > 0) {
+      throw new InventoryError(
+        404,
+        `Ingredient(s) not found: ${missingIds.join(", ")}`,
+        { missingIds },
+      );
+    }
+
+    await tx.recipeItem.deleteMany({ where: { productId } });
+
+    let rawUnitCost = 0;
+    for (const item of parsedItems) {
+      const ingredient = ingredientMap.get(item.ingredientId)!;
+      rawUnitCost += item.quantity * toNumber(ingredient.currentUnitPrice);
+
+      await tx.recipeItem.create({
+        data: {
+          productId,
+          ingredientId: item.ingredientId,
+          quantity: item.quantity,
+          unit: ingredient.unit,
+          notes: item.notes,
+        },
+      });
+    }
+
+    await tx.product.update({
+      where: { id: productId },
+      data: { estimatedCost: roundMoney(rawUnitCost) },
+    });
+  }, TRANSACTION_OPTIONS);
+
+  return getProductRecipe(productId);
+};
+
+// ---------------------------------------------------------------------------
+// Member 4 <-> Member 6 Transactional Integration Adapters
+// ---------------------------------------------------------------------------
+
+function extractOrderIngredientRequirements(order: {
+  orderType: string;
+  quotation: { ingredients: Array<{ ingredientId: string; quantity: unknown }> } | null;
+  items: Array<{
+    quantity: number;
+    product: { recipeItems: Array<{ ingredientId: string; quantity: unknown }> } | null;
+  }>;
+}): Map<string, number> {
+  const requirements = new Map<string, number>();
+
+  if (
+    order.orderType === "CUSTOM" &&
+    order.quotation &&
+    order.quotation.ingredients.length > 0
+  ) {
+    for (const qItem of order.quotation.ingredients) {
+      const qty = roundQty(toNumber(qItem.quantity as Prisma.Decimal | number));
+      if (qty > QUANTITY_EPSILON) {
+        requirements.set(
+          qItem.ingredientId,
+          roundQty((requirements.get(qItem.ingredientId) ?? 0) + qty),
+        );
+      }
+    }
+    return requirements;
+  }
+
+  for (const orderItem of order.items) {
+    const recipeItems = orderItem.product?.recipeItems ?? [];
+    for (const recipeItem of recipeItems) {
+      const qty = roundQty(
+        toNumber(recipeItem.quantity as Prisma.Decimal | number) *
+          orderItem.quantity,
+      );
+      if (qty > QUANTITY_EPSILON) {
+        requirements.set(
+          recipeItem.ingredientId,
+          roundQty((requirements.get(recipeItem.ingredientId) ?? 0) + qty),
+        );
+      }
+    }
+  }
+
+  return requirements;
+}
+
+/**
+ * Transactional adapter for Member 4's order confirmation flow.
+ * Reserves oldest-first FIFO batches inside the caller's Prisma transaction.
+ */
+export const reserveIngredientsInTx = async (
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<"reserved" | "insufficient" | "unavailable"> => {
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: {
+        include: {
+          product: {
+            include: { recipeItems: true },
+          },
+        },
+      },
+      quotation: {
+        include: { ingredients: true },
+      },
+      ingredientUsages: {
+        include: { batchReservations: true },
+      },
+    },
+  });
+
+  if (!order) {
+    return "unavailable";
+  }
+
+  const alreadyReservedOrDeducted = order.ingredientUsages.some(
+    (usage) =>
+      usage.isDeducted ||
+      usage.batchReservations.some(
+        (res) => res.status === "RESERVED" || res.status === "DEDUCTED",
+      ),
+  );
+  if (alreadyReservedOrDeducted) {
+    return "reserved";
+  }
+
+  const requirements = extractOrderIngredientRequirements(order);
+  if (requirements.size === 0) {
+    return "reserved";
+  }
+
+  const ingredientIds = Array.from(requirements.keys());
+  const ingredients = await findIngredientsByIds(ingredientIds, tx);
+  const ingredientMap = new Map(ingredients.map((item) => [item.id, item]));
+  if (ingredientIds.some((id) => !ingredientMap.has(id))) {
+    return "unavailable";
+  }
+
+  const plannedAllocations = new Map<
+    string,
+    {
+      requiredQuantity: number;
+      batches: StockPurchaseWithIngredient[];
+      preview: FifoPreviewResult;
+    }
+  >();
+
+  for (const [ingredientId, requiredQuantity] of requirements.entries()) {
+    const batches = await findFifoBatchesForIngredient(ingredientId, true, tx);
+    const preview = previewFifoAllocation(batches, requiredQuantity);
+    if (preview.shortfall > QUANTITY_EPSILON) {
+      return "insufficient";
+    }
+    plannedAllocations.set(ingredientId, {
+      requiredQuantity,
+      batches,
+      preview,
+    });
+  }
+
+  let totalEstimatedCostRaw = 0;
+
+  for (const [ingredientId, plan] of plannedAllocations.entries()) {
+    const { requiredQuantity, batches, preview } = plan;
+    const batchById = new Map(batches.map((b) => [b.id, b]));
+    const rawTotalCost = preview.allocations.reduce(
+      (sum, alloc) => sum + alloc.quantityAllocated * alloc.unitPrice,
+      0,
+    );
+    totalEstimatedCostRaw += rawTotalCost;
+    const avgUnitCost = roundUnitPrice(rawTotalCost / requiredQuantity);
+
+    const hadExistingUsage = order.ingredientUsages.some(
+      (existing) => existing.ingredientId === ingredientId,
+    );
+
+    const usage = await tx.orderIngredientUsage.upsert({
+      where: {
+        orderId_ingredientId: {
+          orderId: order.id,
+          ingredientId,
+        },
+      },
+      update: {
+        reservedQuantity: requiredQuantity,
+        actualQuantity: null,
+        unitCost: avgUnitCost,
+        isDeducted: false,
+      },
+      create: {
+        orderId: order.id,
+        ingredientId,
+        reservedQuantity: requiredQuantity,
+        actualQuantity: null,
+        unitCost: avgUnitCost,
+        isDeducted: false,
+      },
+    });
+
+    if (hadExistingUsage) {
+      await tx.stockBatchReservation.deleteMany({
+        where: {
+          orderIngredientUsageId: usage.id,
+          status: { in: ["RELEASED", "WASTED"] },
+        },
+      });
+    }
+
+    for (const alloc of preview.allocations) {
+      const batch = batchById.get(alloc.stockPurchaseId)!;
+      const newReserved = roundQty(
+        toNumber(batch.quantityReserved) + alloc.quantityAllocated,
+      );
+
+      await updateStockPurchaseBatch(
+        batch.id,
+        { quantityReserved: newReserved },
+        tx,
+      );
+
+      await Promise.all([
+        tx.stockBatchReservation.create({
+          data: {
+            orderId: order.id,
+            orderIngredientUsageId: usage.id,
+            stockPurchaseId: batch.id,
+            quantityReserved: alloc.quantityAllocated,
+            unitCost: alloc.unitPrice,
+            status: "RESERVED",
+          },
+        }),
+        createStockMovementRecord(
+          {
+            ingredientId,
+            stockPurchaseId: batch.id,
+            orderId: order.id,
+            type: "RESERVE",
+            quantity: alloc.quantityAllocated,
+            unitPriceAtTime: alloc.unitPrice,
+            notes: `Reserved on confirmation for order ${order.orderNumber}`,
+          },
+          tx,
+        ),
+      ]);
+    }
+
+    await syncIngredientTotalsFromBatches(ingredientId, tx);
+  }
+
+  await tx.order.update({
+    where: { id: order.id },
+    data: {
+      estimatedCost: roundMoney(totalEstimatedCostRaw),
+      estimatedProfit: roundMoney(
+        toNumber(order.totalAmount) - totalEstimatedCostRaw,
+      ),
+    },
+  });
+
+  return "reserved";
+};
+
+/**
+ * Read-only transactional adapter verifying whether an order has satisfied
+ * its FIFO reservations before entering preparation.
+ */
+export const verifyOrderReservationInTx = async (
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<"satisfied" | "unsatisfied" | "unavailable"> => {
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: {
+        include: {
+          product: {
+            include: { recipeItems: true },
+          },
+        },
+      },
+      quotation: {
+        include: { ingredients: true },
+      },
+      ingredientUsages: {
+        include: { batchReservations: true },
+      },
+    },
+  });
+
+  if (!order) {
+    return "unavailable";
+  }
+
+  const requirements = extractOrderIngredientRequirements(order);
+  if (requirements.size === 0) {
+    return "satisfied";
+  }
+
+  const hasActiveOrDeducted = order.ingredientUsages.some(
+    (usage) =>
+      usage.isDeducted ||
+      usage.batchReservations.some(
+        (res) => res.status === "RESERVED" || res.status === "DEDUCTED",
+      ),
+  );
+
+  return hasActiveOrDeducted ? "satisfied" : "unsatisfied";
+};
+
+/**
+ * Transactional adapter finalizing reserved FIFO usage when an order reaches
+ * READY_FOR_DELIVERY (or confirming it was already deducted).
+ */
+export const finalizeOrVerifyOrderUsageInTx = async (
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<"satisfied" | "unsatisfied" | "unavailable"> => {
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    include: {
+      ingredientUsages: {
+        include: {
+          ingredient: true,
+          batchReservations: {
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
+    },
+  });
+
+  if (!order) {
+    return "unavailable";
+  }
+
+  const pendingUsages = order.ingredientUsages.filter(
+    (usage) =>
+      !usage.isDeducted &&
+      usage.batchReservations.some((res) => res.status === "RESERVED"),
+  );
+
+  if (pendingUsages.length === 0) {
+    return "satisfied";
+  }
+
+  let totalActualCostRaw = 0;
+
+  for (const existingDeducted of order.ingredientUsages) {
+    if (existingDeducted.isDeducted && existingDeducted.actualQuantity !== null) {
+      totalActualCostRaw +=
+        toNumber(existingDeducted.actualQuantity) *
+        toNumber(existingDeducted.unitCost);
+    }
+  }
+
+  for (const usage of pendingUsages) {
+    const reservedQty = roundQty(toNumber(usage.reservedQuantity));
+    let rawLineCost = 0;
+    let totalDeductedForUsage = 0;
+
+    for (const res of usage.batchReservations) {
+      if (res.status !== "RESERVED") continue;
+      const qty = roundQty(toNumber(res.quantityReserved));
+      const unitCost = roundUnitPrice(toNumber(res.unitCost));
+
+      const latestBatch = await tx.stockPurchase.findUniqueOrThrow({
+        where: { id: res.stockPurchaseId },
+      });
+
+      await updateStockPurchaseBatch(
+        latestBatch.id,
+        {
+          quantityRemaining: roundQty(
+            Math.max(0, toNumber(latestBatch.quantityRemaining) - qty),
+          ),
+          quantityReserved: roundQty(
+            Math.max(0, toNumber(latestBatch.quantityReserved) - qty),
+          ),
+        },
+        tx,
+      );
+
+      await tx.stockBatchReservation.update({
+        where: { id: res.id },
+        data: {
+          quantityUsed: qty,
+          status: "DEDUCTED",
+        },
+      });
+
+      if (qty > QUANTITY_EPSILON) {
+        rawLineCost += qty * unitCost;
+        totalDeductedForUsage = roundQty(totalDeductedForUsage + qty);
+
+        await createStockMovementRecord(
+          {
+            ingredientId: usage.ingredientId,
+            stockPurchaseId: res.stockPurchaseId,
+            orderId: order.id,
+            type: "DEDUCT_USAGE",
+            quantity: qty,
+            unitPriceAtTime: unitCost,
+            notes: `Auto-deducted reserved usage on readiness for order ${order.orderNumber}`,
+          },
+          tx,
+        );
+      }
+    }
+
+    totalActualCostRaw += rawLineCost;
+    const effectiveQty =
+      totalDeductedForUsage > QUANTITY_EPSILON
+        ? totalDeductedForUsage
+        : reservedQty;
+    const avgUnitCost =
+      effectiveQty > QUANTITY_EPSILON
+        ? roundUnitPrice(rawLineCost / effectiveQty)
+        : roundUnitPrice(toNumber(usage.unitCost));
+
+    await tx.orderIngredientUsage.update({
+      where: { id: usage.id },
+      data: {
+        actualQuantity: effectiveQty,
+        unitCost: avgUnitCost,
+        isDeducted: true,
+      },
+    });
+
+    await syncIngredientTotalsFromBatches(usage.ingredientId, tx);
+  }
+
+  const totalActualCost = roundMoney(totalActualCostRaw);
+  const actualProfit = roundMoney(toNumber(order.totalAmount) - totalActualCost);
+
+  await tx.order.update({
+    where: { id: order.id },
+    data: {
+      actualCost: totalActualCost,
+      actualProfit,
+    },
+  });
+
+  return "satisfied";
+};
+
+/**
+ * Transactional adapter releasing any active unused FIFO reservations back to
+ * available stock when an order is cancelled. Replay-safe.
+ */
+export const releaseUnusedReservationInTx = async (
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<{
+  outcome: "released" | "nothing-to-release" | "conflict" | "unavailable";
+}> => {
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    select: { id: true, orderNumber: true },
+  });
+
+  if (!order) {
+    return { outcome: "unavailable" };
+  }
+
+  const batchReservations = await findOrderBatchReservations(
+    order.id,
+    "RESERVED",
+    tx,
+  );
+  const activeReservations = batchReservations.filter(
+    (res) =>
+      res.status === "RESERVED" && !res.orderIngredientUsage.isDeducted,
+  );
+
+  if (activeReservations.length === 0) {
+    return { outcome: "nothing-to-release" };
+  }
+
+  const touchedUsageIds = new Set<string>();
+  const touchedIngredientIds = new Set<string>();
+
+  for (const res of activeReservations) {
+    const resQty = roundQty(toNumber(res.quantityReserved));
+    const unitCost = roundUnitPrice(toNumber(res.unitCost));
+    const ingredientId = res.orderIngredientUsage.ingredientId;
+
+    const latestBatch = await tx.stockPurchase.findUniqueOrThrow({
+      where: { id: res.stockPurchaseId },
+    });
+
+    await updateStockPurchaseBatch(
+      latestBatch.id,
+      {
+        quantityReserved: roundQty(
+          Math.max(0, toNumber(latestBatch.quantityReserved) - resQty),
+        ),
+      },
+      tx,
+    );
+
+    await tx.stockBatchReservation.update({
+      where: { id: res.id },
+      data: {
+        quantityUsed: 0,
+        status: "RELEASED",
+      },
+    });
+
+    if (resQty > QUANTITY_EPSILON) {
+      await createStockMovementRecord(
+        {
+          ingredientId,
+          stockPurchaseId: res.stockPurchaseId,
+          orderId: order.id,
+          type: "RELEASE_RESERVATION",
+          quantity: resQty,
+          unitPriceAtTime: unitCost,
+          notes: `Reservation released on cancelled order ${order.orderNumber}`,
+        },
+        tx,
+      );
+    }
+
+    touchedUsageIds.add(res.orderIngredientUsageId);
+    touchedIngredientIds.add(ingredientId);
+  }
+
+  for (const usageId of touchedUsageIds) {
+    await tx.orderIngredientUsage.update({
+      where: { id: usageId },
+      data: {
+        actualQuantity: 0,
+        isDeducted: false,
+      },
+    });
+  }
+
+  for (const ingredientId of touchedIngredientIds) {
+    await syncIngredientTotalsFromBatches(ingredientId, tx);
+  }
+
+  return { outcome: "released" };
+};
+
+export const createInventoryOrderAdapters = () => ({
+  reserveIngredients: reserveIngredientsInTx,
+  deductOnConfirm: deductIngredientsOnConfirmInTx,
+  verifyReservation: verifyOrderReservationInTx,
+  finalizeOrVerifyUsage: finalizeOrVerifyOrderUsageInTx,
+  releaseUnusedReservation: releaseUnusedReservationInTx,
+});
+
+/**
+ * Immediate FIFO deduction on order confirmation (Option A):
+ * Checks oldest-first availability across all recipe/quotation ingredients,
+ * deducts StockPurchase.quantityRemaining immediately, creates DEDUCTED batch
+ * records + DEDUCT_USAGE audit movements, syncs ingredient totals, and updates
+ * order actualCost / actualProfit inside the caller's transaction.
+ */
+export const deductIngredientsOnConfirmInTx = async (
+  tx: Prisma.TransactionClient,
+  orderId: string,
+): Promise<"reserved" | "insufficient" | "unavailable"> => {
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    include: {
+      items: {
+        include: {
+          product: {
+            include: { recipeItems: true },
+          },
+        },
+      },
+      quotation: {
+        include: { ingredients: true },
+      },
+      ingredientUsages: {
+        include: { batchReservations: true },
+      },
+    },
+  });
+
+  if (!order) {
+    return "unavailable";
+  }
+
+  const alreadyDeducted = order.ingredientUsages.some(
+    (usage) =>
+      usage.isDeducted ||
+      usage.batchReservations.some((res) => res.status === "DEDUCTED"),
+  );
+  if (alreadyDeducted) {
+    return "reserved";
+  }
+
+  const requirements = extractOrderIngredientRequirements(order);
+  if (requirements.size === 0) {
+    return "reserved";
+  }
+
+  const ingredientIds = Array.from(requirements.keys());
+  const ingredients = await findIngredientsByIds(ingredientIds, tx);
+  const ingredientMap = new Map(ingredients.map((item) => [item.id, item]));
+  if (ingredientIds.some((id) => !ingredientMap.has(id))) {
+    return "unavailable";
+  }
+
+  const plannedAllocations = new Map<
+    string,
+    {
+      requiredQuantity: number;
+      batches: StockPurchaseWithIngredient[];
+      preview: FifoPreviewResult;
+    }
+  >();
+
+  for (const [ingredientId, requiredQuantity] of requirements.entries()) {
+    const batches = await findFifoBatchesForIngredient(ingredientId, true, tx);
+    const preview = previewFifoAllocation(batches, requiredQuantity);
+    if (preview.shortfall > QUANTITY_EPSILON) {
+      return "insufficient";
+    }
+    plannedAllocations.set(ingredientId, {
+      requiredQuantity,
+      batches,
+      preview,
+    });
+  }
+
+  let totalActualCostRaw = 0;
+
+  for (const [ingredientId, plan] of plannedAllocations.entries()) {
+    const { requiredQuantity, batches, preview } = plan;
+    const batchById = new Map(batches.map((b) => [b.id, b]));
+    const rawTotalCost = preview.allocations.reduce(
+      (sum, alloc) => sum + alloc.quantityAllocated * alloc.unitPrice,
+      0,
+    );
+    totalActualCostRaw += rawTotalCost;
+    const avgUnitCost = roundUnitPrice(rawTotalCost / requiredQuantity);
+
+    const existingUsage = order.ingredientUsages.find(
+      (u) => u.ingredientId === ingredientId,
+    );
+
+    const usage = await tx.orderIngredientUsage.upsert({
+      where: {
+        orderId_ingredientId: {
+          orderId: order.id,
+          ingredientId,
+        },
+      },
+      update: {
+        reservedQuantity: requiredQuantity,
+        actualQuantity: requiredQuantity,
+        unitCost: avgUnitCost,
+        isDeducted: true,
+      },
+      create: {
+        orderId: order.id,
+        ingredientId,
+        reservedQuantity: requiredQuantity,
+        actualQuantity: requiredQuantity,
+        unitCost: avgUnitCost,
+        isDeducted: true,
+      },
+    });
+
+    if (existingUsage) {
+      for (const oldRes of existingUsage.batchReservations) {
+        if (oldRes.status === "RESERVED") {
+          const oldBatch = await tx.stockPurchase.findUnique({
+            where: { id: oldRes.stockPurchaseId },
+          });
+          if (oldBatch) {
+            await updateStockPurchaseBatch(
+              oldBatch.id,
+              {
+                quantityReserved: roundQty(
+                  Math.max(
+                    0,
+                    toNumber(oldBatch.quantityReserved) -
+                      toNumber(oldRes.quantityReserved),
+                  ),
+                ),
+              },
+              tx,
+            );
+          }
+        }
+      }
+
+      await tx.stockBatchReservation.deleteMany({
+        where: { orderIngredientUsageId: usage.id },
+      });
+    }
+
+    for (const alloc of preview.allocations) {
+      const batch = batchById.get(alloc.stockPurchaseId)!;
+      const newRemaining = roundQty(
+        Math.max(0, toNumber(batch.quantityRemaining) - alloc.quantityAllocated),
+      );
+
+      await updateStockPurchaseBatch(
+        batch.id,
+        { quantityRemaining: newRemaining },
+        tx,
+      );
+
+      await Promise.all([
+        tx.stockBatchReservation.create({
+          data: {
+            orderId: order.id,
+            orderIngredientUsageId: usage.id,
+            stockPurchaseId: batch.id,
+            quantityReserved: alloc.quantityAllocated,
+            quantityUsed: alloc.quantityAllocated,
+            unitCost: alloc.unitPrice,
+            status: "DEDUCTED",
+          },
+        }),
+        createStockMovementRecord(
+          {
+            ingredientId,
+            stockPurchaseId: batch.id,
+            orderId: order.id,
+            type: "DEDUCT_USAGE",
+            quantity: alloc.quantityAllocated,
+            unitPriceAtTime: alloc.unitPrice,
+            notes: `Auto-deducted on confirmation for order ${order.orderNumber}`,
+          },
+          tx,
+        ),
+      ]);
+    }
+
+    await syncIngredientTotalsFromBatches(ingredientId, tx);
+  }
+
+  const totalActualCost = roundMoney(totalActualCostRaw);
+  const profit = roundMoney(toNumber(order.totalAmount) - totalActualCost);
+
+  await tx.order.update({
+    where: { id: order.id },
+    data: {
+      estimatedCost: totalActualCost,
+      actualCost: totalActualCost,
+      estimatedProfit: profit,
+      actualProfit: profit,
+    },
+  });
+
+  return "reserved";
+};
+
+// ---------------------------------------------------------------------------
+// Order Ingredient Tracking Cards & Order Inventory Detail
+// ---------------------------------------------------------------------------
+
+export interface OrderInventoryCardIngredient {
+  ingredientId: string;
+  ingredientName: string;
+  unit: string;
+  requiredQuantity: number;
+  deductedQuantity: number;
+  reservedQuantity: number;
+  isDeducted: boolean;
+  unitCost: number;
+  lineCost: number;
+  batchCount: number;
+}
+
+export interface OrderInventoryCard {
+  orderId: string;
+  orderNumber: string;
+  orderType: string;
+  status: string;
+  customerName: string;
+  customerPhone: string | null;
+  deliveryDate: Date | null;
+  confirmedAt: Date | null;
+  createdAt: Date;
+  totalAmount: number;
+  estimatedCost: number;
+  actualCost: number | null;
+  items: Array<{
+    id: string;
+    productId: string | null;
+    itemName: string;
+    quantity: number;
+    unitPrice: number;
+    subtotal: number;
+  }>;
+  inventoryStatus: "DEDUCTED" | "RESERVED" | "NOT_TRACKED";
+  ingredients: OrderInventoryCardIngredient[];
+  totalIngredientCost: number;
+}
+
+export const listOrdersWithInventoryTracking = async (): Promise<
+  OrderInventoryCard[]
+> => {
+  const orders = await prisma.order.findMany({
+    where: {
+      OR: [
+        { status: { not: "PENDING_REVIEW" } },
+        { ingredientUsages: { some: {} } },
+      ],
+    },
+    orderBy: [{ confirmedAt: "desc" }, { createdAt: "desc" }],
+    take: 50,
+    include: {
+      customer: {
+        select: { name: true, phone: true },
+      },
+      items: {
+        include: {
+          product: {
+            include: {
+              recipeItems: {
+                include: { ingredient: true },
+              },
+            },
+          },
+        },
+      },
+      quotation: {
+        include: {
+          ingredients: {
+            include: { ingredient: true },
+          },
+        },
+      },
+      ingredientUsages: {
+        include: {
+          ingredient: true,
+          batchReservations: true,
+        },
+      },
+    },
+  });
+
+  return orders.map((order) => {
+    const reqQtyMap = new Map<
+      string,
+      {
+        ingredientId: string;
+        ingredientName: string;
+        unit: string;
+        requiredQuantity: number;
+        currentUnitPrice: number;
+      }
+    >();
+
+    if (
+      order.orderType === "CUSTOM" &&
+      order.quotation &&
+      order.quotation.ingredients.length > 0
+    ) {
+      for (const qItem of order.quotation.ingredients) {
+        const qty = roundQty(toNumber(qItem.quantity));
+        if (qty <= QUANTITY_EPSILON) continue;
+        const existing = reqQtyMap.get(qItem.ingredientId);
+        reqQtyMap.set(qItem.ingredientId, {
+          ingredientId: qItem.ingredientId,
+          ingredientName: qItem.ingredient.name,
+          unit: qItem.ingredient.unit,
+          requiredQuantity: roundQty((existing?.requiredQuantity ?? 0) + qty),
+          currentUnitPrice: roundUnitPrice(
+            toNumber(qItem.ingredient.currentUnitPrice),
+          ),
+        });
+      }
+    } else {
+      for (const orderItem of order.items) {
+        const recipeItems = orderItem.product?.recipeItems ?? [];
+        for (const rItem of recipeItems) {
+          const qty = roundQty(toNumber(rItem.quantity) * orderItem.quantity);
+          if (qty <= QUANTITY_EPSILON) continue;
+          const existing = reqQtyMap.get(rItem.ingredientId);
+          reqQtyMap.set(rItem.ingredientId, {
+            ingredientId: rItem.ingredientId,
+            ingredientName: rItem.ingredient.name,
+            unit: rItem.ingredient.unit,
+            requiredQuantity: roundQty((existing?.requiredQuantity ?? 0) + qty),
+            currentUnitPrice: roundUnitPrice(
+              toNumber(rItem.ingredient.currentUnitPrice),
+            ),
+          });
+        }
+      }
+    }
+
+    const usageMap = new Map(
+      order.ingredientUsages.map((usage) => [usage.ingredientId, usage]),
+    );
+
+    const allIngredientIds = new Set<string>([
+      ...reqQtyMap.keys(),
+      ...usageMap.keys(),
+    ]);
+
+    const ingredients: OrderInventoryCardIngredient[] = [];
+    let hasDeducted = false;
+    let hasReserved = false;
+
+    for (const ingredientId of allIngredientIds) {
+      const req = reqQtyMap.get(ingredientId);
+      const usage = usageMap.get(ingredientId);
+
+      const reservedQuantity = usage
+        ? roundQty(toNumber(usage.reservedQuantity))
+        : 0;
+      const deductedQuantity =
+        usage && usage.isDeducted
+          ? roundQty(toNumber(usage.actualQuantity ?? usage.reservedQuantity))
+          : 0;
+      const requiredQuantity =
+        req?.requiredQuantity ??
+        (deductedQuantity > 0 ? deductedQuantity : reservedQuantity);
+      const unitCost = usage
+        ? roundUnitPrice(toNumber(usage.unitCost))
+        : (req?.currentUnitPrice ?? 0);
+      const effectiveQty =
+        deductedQuantity > 0
+          ? deductedQuantity
+          : reservedQuantity > 0
+            ? reservedQuantity
+            : requiredQuantity;
+      const lineCost = roundMoney(effectiveQty * unitCost);
+      const batchCount = usage ? usage.batchReservations.length : 0;
+
+      if (usage?.isDeducted) hasDeducted = true;
+      else if (
+        usage &&
+        usage.batchReservations.some((b) => b.status === "RESERVED")
+      ) {
+        hasReserved = true;
+      }
+
+      ingredients.push({
+        ingredientId,
+        ingredientName:
+          usage?.ingredient.name ?? req?.ingredientName ?? "Ingredient",
+        unit: usage?.ingredient.unit ?? req?.unit ?? "",
+        requiredQuantity,
+        deductedQuantity,
+        reservedQuantity,
+        isDeducted: Boolean(usage?.isDeducted),
+        unitCost,
+        lineCost,
+        batchCount,
+      });
+    }
+
+    ingredients.sort((a, b) => a.ingredientName.localeCompare(b.ingredientName));
+
+    const inventoryStatus: OrderInventoryCard["inventoryStatus"] = hasDeducted
+      ? "DEDUCTED"
+      : hasReserved
+        ? "RESERVED"
+        : "NOT_TRACKED";
+
+    const totalIngredientCost = roundMoney(
+      ingredients.reduce((sum, item) => sum + item.lineCost, 0),
+    );
+
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      orderType: order.orderType,
+      status: order.status,
+      customerName: order.customer.name,
+      customerPhone: order.customer.phone,
+      deliveryDate: order.deliveryDate,
+      confirmedAt: order.confirmedAt,
+      createdAt: order.createdAt,
+      totalAmount: roundMoney(toNumber(order.totalAmount)),
+      estimatedCost: roundMoney(toNumber(order.estimatedCost)),
+      actualCost:
+        order.actualCost !== null
+          ? roundMoney(toNumber(order.actualCost))
+          : null,
+      items: order.items.map((item) => ({
+        id: item.id,
+        productId: item.productId,
+        itemName: item.itemName,
+        quantity: item.quantity,
+        unitPrice: roundMoney(toNumber(item.unitPrice)),
+        subtotal: roundMoney(toNumber(item.subtotal)),
+      })),
+      inventoryStatus,
+      ingredients,
+      totalIngredientCost,
+    };
+  });
+};
+
+export const getOrderInventoryDetail = async (rawOrderId: unknown) => {
+  const orderId = parseNonEmptyString(rawOrderId, "orderId");
+
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: {
+      customer: {
+        select: { id: true, name: true, email: true, phone: true },
+      },
+      items: {
+        include: {
+          product: {
+            include: {
+              recipeItems: {
+                include: { ingredient: true },
+              },
+            },
+          },
+        },
+      },
+      quotation: {
+        include: {
+          ingredients: {
+            include: { ingredient: true },
+          },
+        },
+      },
+      ingredientUsages: {
+        include: {
+          ingredient: true,
+          batchReservations: {
+            include: {
+              stockPurchase: {
+                select: {
+                  id: true,
+                  purchaseDate: true,
+                  supplierName: true,
+                },
+              },
+            },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
+      stockMovements: {
+        include: {
+          ingredient: {
+            select: { id: true, name: true, unit: true },
+          },
+          stockPurchase: {
+            select: { id: true, purchaseDate: true, supplierName: true },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      },
+    },
+  });
+
+  if (!order) {
+    throw new InventoryError(404, "Order not found");
+  }
+
+  const reqMap = new Map<
+    string,
+    {
+      ingredientId: string;
+      ingredientName: string;
+      unit: string;
+      requiredQuantity: number;
+      availableStock: number;
+      currentUnitPrice: number;
+    }
+  >();
+
+  if (
+    order.orderType === "CUSTOM" &&
+    order.quotation &&
+    order.quotation.ingredients.length > 0
+  ) {
+    for (const qItem of order.quotation.ingredients) {
+      const qty = roundQty(toNumber(qItem.quantity));
+      if (qty <= QUANTITY_EPSILON) continue;
+      const existing = reqMap.get(qItem.ingredientId);
+      const currentStock = roundQty(toNumber(qItem.ingredient.currentStock));
+      const reservedStock = roundQty(toNumber(qItem.ingredient.reservedStock));
+      reqMap.set(qItem.ingredientId, {
+        ingredientId: qItem.ingredientId,
+        ingredientName: qItem.ingredient.name,
+        unit: qItem.ingredient.unit,
+        requiredQuantity: roundQty((existing?.requiredQuantity ?? 0) + qty),
+        availableStock: roundQty(Math.max(0, currentStock - reservedStock)),
+        currentUnitPrice: roundUnitPrice(
+          toNumber(qItem.ingredient.currentUnitPrice),
+        ),
+      });
+    }
+  } else {
+    for (const orderItem of order.items) {
+      const recipeItems = orderItem.product?.recipeItems ?? [];
+      for (const rItem of recipeItems) {
+        const qty = roundQty(toNumber(rItem.quantity) * orderItem.quantity);
+        if (qty <= QUANTITY_EPSILON) continue;
+        const existing = reqMap.get(rItem.ingredientId);
+        const currentStock = roundQty(toNumber(rItem.ingredient.currentStock));
+        const reservedStock = roundQty(
+          toNumber(rItem.ingredient.reservedStock),
+        );
+        reqMap.set(rItem.ingredientId, {
+          ingredientId: rItem.ingredientId,
+          ingredientName: rItem.ingredient.name,
+          unit: rItem.ingredient.unit,
+          requiredQuantity: roundQty((existing?.requiredQuantity ?? 0) + qty),
+          availableStock: roundQty(Math.max(0, currentStock - reservedStock)),
+          currentUnitPrice: roundUnitPrice(
+            toNumber(rItem.ingredient.currentUnitPrice),
+          ),
+        });
+      }
+    }
+  }
+
+  const usages = order.ingredientUsages.map((usage) => {
+    const reservedQty = roundQty(toNumber(usage.reservedQuantity));
+    const actualQty =
+      usage.actualQuantity !== null
+        ? roundQty(toNumber(usage.actualQuantity))
+        : null;
+    const unitCost = roundUnitPrice(toNumber(usage.unitCost));
+    const effectiveQty = actualQty ?? reservedQty;
+
+    return {
+      id: usage.id,
+      ingredientId: usage.ingredientId,
+      ingredientName: usage.ingredient.name,
+      unit: usage.ingredient.unit,
+      reservedQuantity: reservedQty,
+      actualQuantity: actualQty,
+      isDeducted: usage.isDeducted,
+      unitCost,
+      lineCost: roundMoney(effectiveQty * unitCost),
+      batchReservations: usage.batchReservations.map((res) => {
+        const resQty = roundQty(toNumber(res.quantityReserved));
+        const usedQty =
+          res.quantityUsed !== null ? roundQty(toNumber(res.quantityUsed)) : null;
+        const batchUnitCost = roundUnitPrice(toNumber(res.unitCost));
+        return {
+          id: res.id,
+          stockPurchaseId: res.stockPurchaseId,
+          purchaseDate: res.stockPurchase.purchaseDate,
+          supplierName: res.stockPurchase.supplierName,
+          quantityReserved: resQty,
+          quantityUsed: usedQty,
+          unitCost: batchUnitCost,
+          lineCost: roundMoney((usedQty ?? resQty) * batchUnitCost),
+          status: res.status,
+        };
+      }),
+    };
+  });
+
+  return {
+    order: {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      orderType: order.orderType,
+      status: order.status,
+      customer: {
+        name: order.customer.name,
+        email: order.customer.email,
+        phone: order.customer.phone,
+      },
+      deliveryMethod: order.deliveryMethod,
+      deliveryDate: order.deliveryDate,
+      deliveryAddress: order.deliveryAddress,
+      totalAmount: roundMoney(toNumber(order.totalAmount)),
+      estimatedCost: roundMoney(toNumber(order.estimatedCost)),
+      actualCost:
+        order.actualCost !== null
+          ? roundMoney(toNumber(order.actualCost))
+          : null,
+      estimatedProfit: roundMoney(toNumber(order.estimatedProfit)),
+      actualProfit:
+        order.actualProfit !== null
+          ? roundMoney(toNumber(order.actualProfit))
+          : null,
+      confirmedAt: order.confirmedAt,
+      createdAt: order.createdAt,
+    },
+    items: order.items.map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      itemName: item.itemName,
+      quantity: item.quantity,
+      unitPrice: roundMoney(toNumber(item.unitPrice)),
+      subtotal: roundMoney(toNumber(item.subtotal)),
+    })),
+    requiredIngredients: Array.from(reqMap.values()),
+    usages,
+    movements: order.stockMovements.map((move) => ({
+      id: move.id,
+      type: move.type,
+      ingredientId: move.ingredientId,
+      ingredientName: move.ingredient.name,
+      unit: move.ingredient.unit,
+      quantity: roundQty(toNumber(move.quantity)),
+      unitPriceAtTime:
+        move.unitPriceAtTime !== null
+          ? roundUnitPrice(toNumber(move.unitPriceAtTime))
+          : null,
+      stockPurchaseId: move.stockPurchaseId,
+      purchaseDate: move.stockPurchase?.purchaseDate ?? null,
+      notes: move.notes,
+      createdAt: move.createdAt,
+    })),
+  };
 };
