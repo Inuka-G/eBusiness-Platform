@@ -547,6 +547,35 @@ export const createPayHereService = (
     };
   };
 
+  const buildOrderPaymentStatus = (
+    order: OrderForPayment,
+  ): OrderPaymentStatusResult => {
+    const paidPayment = order.payments.find((p) => p.status === "PAID") ?? null;
+    const latestPayment = paidPayment ?? order.payments[0] ?? null;
+
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      orderStatus: order.status,
+      orderType: order.orderType,
+      currency: DEFAULT_CURRENCY,
+      subtotal: order.subtotal,
+      deliveryFee: order.deliveryFee,
+      discountAmount: order.discountAmount,
+      totalAmount: computeAuthoritativeOrderTotal(order),
+      deliveryMethod: order.deliveryMethod,
+      deliveryAddress: order.deliveryAddress,
+      deliveryPhone: order.deliveryPhone,
+      deliveryDate: order.deliveryDate,
+      customer: order.customer,
+      items: order.items,
+      paymentStatus: latestPayment?.status ?? "PENDING",
+      hasPaid: Boolean(paidPayment),
+      notifyUrlConfigured: Boolean(deps.config.backendPublicUrl),
+      payment: latestPayment,
+    };
+  };
+
   const confirmClientPayment = async (
     user: AuthenticatedUser,
     input: ConfirmClientPaymentInput,
@@ -576,7 +605,7 @@ export const createPayHereService = (
 
     const alreadyPaid = order.payments.some((p) => p.status === "PAID");
     if (alreadyPaid) {
-      return getOrderPaymentStatus(user, order.id);
+      return buildOrderPaymentStatus(order);
     }
 
     const sandboxDemoOrder =
@@ -635,7 +664,17 @@ export const createPayHereService = (
       orderConfirmed: result.orderConfirmed,
     });
 
-    return getOrderPaymentStatus(user, order.id);
+    return buildOrderPaymentStatus({
+      ...order,
+      status: result.orderConfirmed ? "CONFIRMED" : order.status,
+      confirmedAt: result.orderConfirmed
+        ? (order.confirmedAt ?? new Date())
+        : order.confirmedAt,
+      payments: [
+        result.payment,
+        ...order.payments.filter((p) => p.id !== result.payment.id),
+      ],
+    });
   };
 
   const getOrderPaymentStatus = async (
@@ -649,30 +688,7 @@ export const createPayHereService = (
 
     assertOrderAccess(user, order);
 
-    const paidPayment = order.payments.find((p) => p.status === "PAID") ?? null;
-    const latestPayment = paidPayment ?? order.payments[0] ?? null;
-
-    return {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      orderStatus: order.status,
-      orderType: order.orderType,
-      currency: DEFAULT_CURRENCY,
-      subtotal: order.subtotal,
-      deliveryFee: order.deliveryFee,
-      discountAmount: order.discountAmount,
-      totalAmount: computeAuthoritativeOrderTotal(order),
-      deliveryMethod: order.deliveryMethod,
-      deliveryAddress: order.deliveryAddress,
-      deliveryPhone: order.deliveryPhone,
-      deliveryDate: order.deliveryDate,
-      customer: order.customer,
-      items: order.items,
-      paymentStatus: latestPayment?.status ?? "PENDING",
-      hasPaid: Boolean(paidPayment),
-      notifyUrlConfigured: Boolean(deps.config.backendPublicUrl),
-      payment: latestPayment,
-    };
+    return buildOrderPaymentStatus(order);
   };
 
   const listCustomerOrdersForCheckout = async (user: AuthenticatedUser) => {

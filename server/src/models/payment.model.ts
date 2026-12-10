@@ -280,9 +280,23 @@ export const applyPayHereNotification = async (
   params: ApplyNotificationParams,
 ): Promise<ApplyNotificationResult> => {
   return prisma.$transaction(async (tx) => {
-    const existingByPayHereId = await tx.payment.findUnique({
-      where: { payherePaymentId: params.payherePaymentId },
+    const candidatePayments = await tx.payment.findMany({
+      where: {
+        OR: [
+          { payherePaymentId: params.payherePaymentId },
+          { orderId: params.orderId, status: "PAID" },
+          ...(params.customPaymentId
+            ? [{ id: params.customPaymentId, orderId: params.orderId }]
+            : []),
+          { orderId: params.orderId, provider: "PAYHERE", status: "PENDING" },
+        ],
+      },
+      orderBy: { createdAt: "desc" },
     });
+
+    const existingByPayHereId = candidatePayments.find(
+      (p) => p.payherePaymentId === params.payherePaymentId,
+    );
 
     if (existingByPayHereId) {
       if (existingByPayHereId.status === params.status) {
@@ -305,12 +319,9 @@ export const applyPayHereNotification = async (
       }
     }
 
-    const existingPaidOrderPayment = await tx.payment.findFirst({
-      where: {
-        orderId: params.orderId,
-        status: "PAID",
-      },
-    });
+    const existingPaidOrderPayment = candidatePayments.find(
+      (p) => p.orderId === params.orderId && p.status === "PAID",
+    );
 
     if (existingPaidOrderPayment && params.status !== "REFUNDED") {
       return {
@@ -323,21 +334,16 @@ export const applyPayHereNotification = async (
     let targetPayment =
       existingByPayHereId ??
       (params.customPaymentId
-        ? await tx.payment.findFirst({
-            where: {
-              id: params.customPaymentId,
-              orderId: params.orderId,
-            },
-          })
-        : null) ??
-      (await tx.payment.findFirst({
-        where: {
-          orderId: params.orderId,
-          provider: "PAYHERE",
-          status: "PENDING",
-        },
-        orderBy: { createdAt: "desc" },
-      }));
+        ? candidatePayments.find(
+            (p) => p.id === params.customPaymentId && p.orderId === params.orderId,
+          )
+        : undefined) ??
+      candidatePayments.find(
+        (p) =>
+          p.orderId === params.orderId &&
+          p.provider === "PAYHERE" &&
+          p.status === "PENDING",
+      );
 
     const noteParts = [
       `PayHere ${params.paymentMethodLabel || "ONLINE"}`,
@@ -389,14 +395,12 @@ export const applyPayHereNotification = async (
         data: {
           status: "CONFIRMED",
           confirmedAt: params.orderConfirmedAt ?? new Date(),
-        },
-      });
-
-      await tx.orderStatusHistory.create({
-        data: {
-          orderId: params.orderId,
-          status: "CONFIRMED",
-          note: `Online payment verified via PayHere (Ref: ${params.payherePaymentId})`,
+          statusHistory: {
+            create: {
+              status: "CONFIRMED",
+              note: `Online payment verified via PayHere (Ref: ${params.payherePaymentId})`,
+            },
+          },
         },
       });
 

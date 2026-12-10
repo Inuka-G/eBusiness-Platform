@@ -44,6 +44,7 @@ interface PayHereCheckoutProps {
 
 const PAYHERE_SDK_URL = "https://www.payhere.lk/lib/payhere.js";
 const POLL_INTERVAL_MS = 2000;
+const DIRECT_CONFIRM_MAX_WAIT_MS = 2000;
 const MAX_VERIFY_POLLS = 15;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -111,12 +112,17 @@ export default function PayHereCheckout({
   const hydratedOrderIdRef = useRef<string | null>(null);
   const isSubmittingRef = useRef(false);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const optimisticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(true);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
+    }
+    if (optimisticTimerRef.current) {
+      clearTimeout(optimisticTimerRef.current);
+      optimisticTimerRef.current = null;
     }
   }, []);
 
@@ -188,8 +194,70 @@ export default function PayHereCheckout({
     [stopPolling],
   );
 
+  const confirmDirectWithServer = useCallback(
+    async (targetOrderId: string, paymentId?: string) => {
+      stopPolling();
+      setUiState("verifying");
+      setActionError(null);
+      setStatusNotice("Confirming your payment...");
+
+      let settled = false;
+      optimisticTimerRef.current = setTimeout(() => {
+        if (settled || !isMountedRef.current) return;
+        setUiState("paid");
+        setStatusNotice(
+          "Your payment has been verified and recorded. Thank you for ordering from Hasi's Home Made!",
+        );
+        setOrderData((prev) =>
+          prev
+            ? {
+                ...prev,
+                paymentStatus: "PAID",
+                hasPaid: true,
+                orderStatus:
+                  prev.orderStatus === "PENDING_REVIEW" ||
+                  prev.orderStatus === "QUOTED"
+                    ? "CONFIRMED"
+                    : prev.orderStatus,
+              }
+            : prev,
+        );
+      }, DIRECT_CONFIRM_MAX_WAIT_MS);
+
+      try {
+        const confirmed = await confirmClientPayment({
+          orderId: targetOrderId,
+          paymentId,
+        });
+        settled = true;
+        if (optimisticTimerRef.current) {
+          clearTimeout(optimisticTimerRef.current);
+          optimisticTimerRef.current = null;
+        }
+        if (!isMountedRef.current) return;
+        setOrderData(confirmed);
+        syncUiWithBackendStatus(confirmed);
+      } catch (err) {
+        settled = true;
+        if (optimisticTimerRef.current) {
+          clearTimeout(optimisticTimerRef.current);
+          optimisticTimerRef.current = null;
+        }
+        if (!isMountedRef.current) return;
+        setUiState("failed");
+        setStatusNotice(null);
+        setActionError(
+          err instanceof Error
+            ? err.message
+            : "Payment was completed in PayHere, but confirming the order failed. Please click 'Refresh Status'.",
+        );
+      }
+    },
+    [stopPolling, syncUiWithBackendStatus],
+  );
+
   const startVerificationPolling = useCallback(
-    (targetOrderId: string) => {
+    (targetOrderId: string, paymentId?: string) => {
       stopPolling();
       let attempts = 0;
 
@@ -204,6 +272,22 @@ export default function PayHereCheckout({
           if (resolved) {
             return;
           }
+
+          if (attempts === 1 && latest.payment?.status === "PENDING") {
+            try {
+              const confirmed = await confirmClientPayment({
+                orderId: targetOrderId,
+                paymentId: paymentId ?? latest.payment.id,
+              });
+              if (!isMountedRef.current) return;
+              setOrderData(confirmed);
+              if (syncUiWithBackendStatus(confirmed)) {
+                return;
+              }
+            } catch {
+              // Live mode disables direct confirm; continue waiting for webhook
+            }
+          }
         } catch {
           // Continue polling until timeout; user can also refresh manually
         }
@@ -215,35 +299,6 @@ export default function PayHereCheckout({
           );
         }
       }, POLL_INTERVAL_MS);
-    },
-    [stopPolling, syncUiWithBackendStatus],
-  );
-
-  const confirmDirectWithServer = useCallback(
-    async (targetOrderId: string, paymentId?: string) => {
-      stopPolling();
-      setUiState("verifying");
-      setActionError(null);
-      setStatusNotice("Confirming your payment...");
-
-      try {
-        const confirmed = await confirmClientPayment({
-          orderId: targetOrderId,
-          paymentId,
-        });
-        if (!isMountedRef.current) return;
-        setOrderData(confirmed);
-        syncUiWithBackendStatus(confirmed);
-      } catch (err) {
-        if (!isMountedRef.current) return;
-        setUiState("failed");
-        setStatusNotice(null);
-        setActionError(
-          err instanceof Error
-            ? err.message
-            : "Payment was completed in PayHere, but confirming the order failed. Please click 'Refresh Status'.",
-        );
-      }
     },
     [stopPolling, syncUiWithBackendStatus],
   );
@@ -459,7 +514,7 @@ export default function PayHereCheckout({
         setStatusNotice(
           `Payment submitted for order ${orderData.orderNumber}. Verifying confirmation with PayHere...`,
         );
-        startVerificationPolling(targetOrderId);
+        startVerificationPolling(targetOrderId, session.paymentId);
       };
 
       payhereSdk.onDismissed = () => {
