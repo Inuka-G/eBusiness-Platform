@@ -134,3 +134,95 @@ export const validatePayHereNotifyInput = (
 export const validateOrderIdParam = (orderId: unknown): string => {
   return readRequiredString(orderId, "orderId");
 };
+
+const VALID_PAYMENT_STATUSES = [
+  "PENDING",
+  "PAID",
+  "PARTIAL",
+  "FAILED",
+  "CANCELLED",
+  "REFUNDED",
+] as const;
+
+const VALID_PAYMENT_METHODS = [
+  "CASH",
+  "BANK_TRANSFER",
+  "CARD",
+  "ONLINE",
+] as const;
+
+export type ValidPaymentStatus = (typeof VALID_PAYMENT_STATUSES)[number];
+export type ValidPaymentMethod = (typeof VALID_PAYMENT_METHODS)[number];
+
+export interface AdminPaymentsQueryInput {
+  status?: ValidPaymentStatus;
+  method?: ValidPaymentMethod;
+  q?: string;
+  page: number;
+  pageSize: number;
+}
+
+const parsePositiveInt = (
+  value: unknown,
+  fallback: number,
+  fieldName: string,
+  max: number,
+): number => {
+  const raw = readOptionalString(value);
+  if (!raw) return fallback;
+  if (!/^\d+$/.test(raw)) {
+    throw new PaymentValidationError(`${fieldName} must be a positive integer`);
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new PaymentValidationError(`${fieldName} must be at least 1`);
+  }
+  if (parsed > max) {
+    throw new PaymentValidationError(`${fieldName} must be at most ${max}`);
+  }
+  return parsed;
+};
+
+export const validateAdminPaymentsQuery = (
+  query: unknown,
+): AdminPaymentsQueryInput => {
+  const raw =
+    query && typeof query === "object"
+      ? (query as Record<string, unknown>)
+      : {};
+
+  const statusRaw = readOptionalString(raw.status)?.toUpperCase();
+  let status: ValidPaymentStatus | undefined;
+  if (statusRaw && statusRaw !== "ALL") {
+    if (
+      !VALID_PAYMENT_STATUSES.includes(statusRaw as ValidPaymentStatus)
+    ) {
+      throw new PaymentValidationError(`Invalid payment status: ${statusRaw}`);
+    }
+    status = statusRaw as ValidPaymentStatus;
+  }
+
+  const methodRaw = readOptionalString(raw.method)?.toUpperCase();
+  let method: ValidPaymentMethod | undefined;
+  if (methodRaw && methodRaw !== "ALL") {
+    if (
+      !VALID_PAYMENT_METHODS.includes(methodRaw as ValidPaymentMethod)
+    ) {
+      throw new PaymentValidationError(`Invalid payment method: ${methodRaw}`);
+    }
+    method = methodRaw as ValidPaymentMethod;
+  }
+
+  const q = readOptionalString(raw.q);
+  if (q && q.length > 100) {
+    throw new PaymentValidationError("Search query must be at most 100 characters");
+  }
+
+  return {
+    status,
+    method,
+    q,
+    page: parsePositiveInt(raw.page, 1, "page", 10000),
+    pageSize: parsePositiveInt(raw.pageSize, 25, "pageSize", 100),
+  };
+};

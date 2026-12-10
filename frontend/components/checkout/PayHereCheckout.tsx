@@ -849,14 +849,19 @@ export default function PayHereCheckout({
                         <code className="font-mono">
                           localhost:5050/api/payments/notify
                         </code>
-                        . Run{" "}
+                        . Either start a tunnel (
                         <code className="font-mono">
                           cloudflared tunnel --url http://localhost:5050
                         </code>
                         , set{" "}
                         <code className="font-mono">BACKEND_PUBLIC_URL</code> in{" "}
                         <code className="font-mono">.env</code>, and restart the
-                        backend server.
+                        backend), or send a signed local notification without a
+                        tunnel:{" "}
+                        <code className="font-mono">
+                          cd server &amp;&amp; npm run payhere:notify --{" "}
+                          {orderData.orderNumber}
+                        </code>
                       </p>
                     )}
                   </div>

@@ -69,9 +69,6 @@ export default function CustomerLayout({
               <Link className="hover:text-white" href="/orders">
                 View Quotation
               </Link>
-              <Link className="hover:text-white" href="/orders">
-                Track Your Order
-              </Link>
             </div>
           </div>
           <div>
