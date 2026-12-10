@@ -165,8 +165,13 @@ export default function CustomerOrdersPage() {
         <ul className="space-y-4">
           {filteredOrders.map((order) => {
             const isSandboxDemo = order.orderNumber.startsWith("ORD-DEMO-");
-            const isPending = !isSandboxDemo && (order.orderStatus === "PENDING_REVIEW" || order.orderStatus === "QUOTED");
-            const canPay = (order.orderStatus === "CONFIRMED" || isSandboxDemo) && !order.hasPaid;
+            const canPay =
+              order.canPay ??
+              ((order.orderStatus === "CONFIRMED" || isSandboxDemo) && !order.hasPaid);
+            const isPending =
+              !isSandboxDemo &&
+              !canPay &&
+              (order.orderStatus === "PENDING_REVIEW" || order.orderStatus === "QUOTED");
             return (
               <li key={order.orderId} className="rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-5 shadow-sm sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -175,11 +180,19 @@ export default function CustomerOrdersPage() {
                     <p className="mt-2 font-headline text-2xl font-bold">{formatLKR(order.totalAmount)}</p>
                     <p className="mt-1 text-sm text-on-surface-variant">
                       {order.itemCount} item{order.itemCount === 1 ? "" : "s"} · {order.orderType === "CUSTOM" ? "Custom order" : "Standard order"}
+                      {order.orderType === "CUSTOM" && (order.paidAmount ?? 0) > 0 && !order.hasPaid
+                        ? ` · Paid ${formatLKR(order.paidAmount ?? 0)} / Remaining ${formatLKR(order.remainingAmount ?? 0)}`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <span className="rounded-full bg-tertiary/15 px-3 py-1 text-xs font-bold text-tertiary">{statusLabel(order.orderStatus)}</span>
                     <span className="rounded-full bg-surface-container px-3 py-1 text-xs font-bold">Payment: {statusLabel(order.paymentStatus)}</span>
+                    {order.fullPaymentNotified && !order.hasPaid && (
+                      <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                        Full payment requested
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -191,8 +204,14 @@ export default function CustomerOrdersPage() {
                       ? "Waiting for Hasi to review and confirm this order. This page refreshes automatically."
                       : order.hasPaid
                         ? "Payment received. You can view the order and payment status."
+                        : order.orderType === "CUSTOM" && order.paymentStage === "ADVANCE_PAID" && canPay
+                          ? order.fullPaymentNotified
+                            ? `Hasi requested the remaining 50% balance (${formatLKR(order.amountDue ?? 0)}).`
+                            : `50% advance paid. Remaining balance due: ${formatLKR(order.amountDue ?? 0)}.`
                         : canPay
-                          ? "Hasi confirmed your order. You can now continue to checkout."
+                          ? order.orderType === "CUSTOM"
+                            ? `Quotation accepted. Pay the 50% advance (${formatLKR(order.amountDue ?? 0)}) to confirm.`
+                            : "Hasi confirmed your order. You can now continue to checkout."
                           : order.orderStatus === "CANCELLED"
                             ? "This order was cancelled."
                             : "Your order is being prepared or delivered."}
@@ -203,7 +222,11 @@ export default function CustomerOrdersPage() {
                     </Link>
                   ) : canPay ? (
                     <Link href={`/checkout/${encodeURIComponent(order.orderId)}`} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-white hover:bg-primary/90">
-                      Proceed to checkout
+                      {order.orderType === "CUSTOM"
+                        ? order.paymentStage === "ADVANCE_PAID"
+                          ? `Pay remaining (${formatLKR(order.amountDue ?? order.totalAmount)})`
+                          : `Pay 50% advance (${formatLKR(order.amountDue ?? order.totalAmount)})`
+                        : "Proceed to checkout"}
                     </Link>
                   ) : null}
                 </div>

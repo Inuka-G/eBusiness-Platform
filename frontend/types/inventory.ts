@@ -337,3 +337,161 @@ export interface StockMovementFilters {
   endDate?: string;
   limit?: number;
 }
+
+export interface ProductRecipeItemSummary {
+  id: string;
+  ingredientId: string;
+  ingredientName: string;
+  unit: string;
+  quantity: number;
+  notes: string | null;
+  availableStock: number;
+  currentUnitPrice: number;
+  estimatedLineCost: number;
+}
+
+export interface ProductRecipeResponse {
+  product: {
+    id: string;
+    name: string;
+    category: string;
+    unit: string;
+    isAvailable: boolean;
+    estimatedCost: number;
+  };
+  items: ProductRecipeItemSummary[];
+  estimatedUnitIngredientCost: number;
+}
+
+export interface SaveProductRecipePayload {
+  items: Array<{
+    ingredientId: string;
+    quantity: number;
+    notes?: string | null;
+  }>;
+}
+
+export interface InventoryOrderOption {
+  id: string;
+  orderNumber: string;
+  orderType: "STANDARD" | "CUSTOM";
+  status: string;
+  customerName: string;
+  totalAmount: string;
+  deliveryDate: string | null;
+  createdAt: string;
+}
+
+export interface OrderInventoryCardIngredient {
+  ingredientId: string;
+  ingredientName: string;
+  unit: string;
+  requiredQuantity: number;
+  deductedQuantity: number;
+  reservedQuantity: number;
+  isDeducted: boolean;
+  unitCost: number;
+  lineCost: number;
+  batchCount: number;
+}
+
+export interface OrderInventoryCard {
+  orderId: string;
+  orderNumber: string;
+  orderType: "STANDARD" | "CUSTOM" | string;
+  status: string;
+  customerName: string;
+  customerPhone: string | null;
+  deliveryDate: string | null;
+  confirmedAt: string | null;
+  createdAt: string;
+  totalAmount: number;
+  estimatedCost: number;
+  actualCost: number | null;
+  items: Array<{
+    id: string;
+    productId: string | null;
+    itemName: string;
+    quantity: number;
+    unitPrice: number;
+    subtotal: number;
+  }>;
+  inventoryStatus: "DEDUCTED" | "RESERVED" | "NOT_TRACKED";
+  ingredients: OrderInventoryCardIngredient[];
+  totalIngredientCost: number;
+}
+
+export interface OrderInventoryDetailResponse {
+  order: {
+    id: string;
+    orderNumber: string;
+    orderType: string;
+    status: string;
+    customer: {
+      name: string;
+      email: string | null;
+      phone: string | null;
+    };
+    deliveryMethod: string;
+    deliveryDate: string | null;
+    deliveryAddress: string | null;
+    totalAmount: number;
+    estimatedCost: number;
+    actualCost: number | null;
+    estimatedProfit: number;
+    actualProfit: number | null;
+    confirmedAt: string | null;
+    createdAt: string;
+  };
+  items: Array<{
+    id: string;
+    productId: string | null;
+    itemName: string;
+    quantity: number;
+    unitPrice: number;
+    subtotal: number;
+  }>;
+  requiredIngredients: Array<{
+    ingredientId: string;
+    ingredientName: string;
+    unit: string;
+    requiredQuantity: number;
+    availableStock: number;
+    currentUnitPrice: number;
+  }>;
+  usages: Array<{
+    id: string;
+    ingredientId: string;
+    ingredientName: string;
+    unit: string;
+    reservedQuantity: number;
+    actualQuantity: number | null;
+    isDeducted: boolean;
+    unitCost: number;
+    lineCost: number;
+    batchReservations: Array<{
+      id: string;
+      stockPurchaseId: string;
+      purchaseDate: string;
+      supplierName: string | null;
+      quantityReserved: number;
+      quantityUsed: number | null;
+      unitCost: number;
+      lineCost: number;
+      status: string;
+    }>;
+  }>;
+  movements: Array<{
+    id: string;
+    type: StockMovementType;
+    ingredientId: string;
+    ingredientName: string;
+    unit: string;
+    quantity: number;
+    unitPriceAtTime: number | null;
+    stockPurchaseId: string | null;
+    purchaseDate: string | null;
+    notes: string | null;
+    createdAt: string;
+  }>;
+}

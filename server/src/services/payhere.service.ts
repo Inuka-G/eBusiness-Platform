@@ -19,6 +19,7 @@ import {
 import type { AuthenticatedUser } from "../types/express.js";
 import logger from "../utils/logger.js";
 import type {
+  ConfirmClientPaymentInput,
   CreatePaymentInput,
   PayHereNotifyInput,
 } from "../validators/payment.validator.js";
@@ -68,16 +69,27 @@ export interface CreatePaymentSessionResult {
   paymentPayload: PayHereCheckoutPayload;
 }
 
+export type CheckoutPaymentStage = "UNPAID" | "ADVANCE_PAID" | "FULLY_PAID";
+
 export interface OrderPaymentStatusResult {
   orderId: string;
   orderNumber: string;
   orderStatus: OrderStatus;
   orderType: OrderType;
+  customDescription: string | null;
   currency: string;
   subtotal: number;
   deliveryFee: number;
   discountAmount: number;
   totalAmount: number;
+  paidAmount: number;
+  advanceAmount: number;
+  remainingAmount: number;
+  amountDue: number;
+  paymentStage: CheckoutPaymentStage;
+  canPay: boolean;
+  fullPaymentNotified: boolean;
+  fullPaymentNotifiedAt: Date | null;
   deliveryMethod: string;
   deliveryAddress: string | null;
   deliveryPhone: string | null;
@@ -101,6 +113,7 @@ export interface OrderPaymentStatusResult {
   hasPaid: boolean;
   notifyUrlConfigured: boolean;
   payment: PaymentRecord | null;
+  payments: PaymentRecord[];
 }
 
 export interface PayHereConfig {
@@ -232,9 +245,16 @@ const splitCustomerName = (
   };
 };
 
+const roundMoney = (value: number): number => Math.round(value * 100) / 100;
+const toCents = (value: number): number => Math.round(value * 100);
+
 const computeAuthoritativeOrderTotal = (order: OrderForPayment): number => {
   if (order.totalAmount > 0) {
     return Number(order.totalAmount.toFixed(2));
+  }
+
+  if (order.quotation && order.quotation.totalQuotedPrice > 0) {
+    return Number(order.quotation.totalQuotedPrice.toFixed(2));
   }
 
   const itemsTotal = order.items.reduce(
@@ -246,7 +266,102 @@ const computeAuthoritativeOrderTotal = (order: OrderForPayment): number => {
   return Number(Math.max(computed, 0).toFixed(2));
 };
 
-const buildItemsSummary = (order: OrderForPayment): string => {
+const computePaymentBreakdown = (
+  order: OrderForPayment,
+  sandboxMode: boolean,
+) => {
+  const totalAmount = computeAuthoritativeOrderTotal(order);
+  const completedPayments = order.payments.filter(
+    (p) => p.status === "PAID" || p.status === "PARTIAL",
+  );
+  const paidAmount = roundMoney(
+    completedPayments.reduce((sum, p) => sum + Number(p.amount), 0),
+  );
+
+  if (order.orderType === "CUSTOM") {
+    const advanceAmount = Math.round(totalAmount * 50) / 100;
+    const remainingAmount = Math.max(0, roundMoney(totalAmount - paidAmount));
+    const hasPaidRecord = order.payments.some((p) => p.status === "PAID");
+    const isFullyPaid =
+      hasPaidRecord ||
+      (totalAmount > 0 && toCents(paidAmount) >= toCents(totalAmount));
+    const paymentStage: CheckoutPaymentStage = isFullyPaid
+      ? "FULLY_PAID"
+      : paidAmount > 0
+        ? "ADVANCE_PAID"
+        : "UNPAID";
+    const amountDue = isFullyPaid
+      ? 0
+      : paidAmount <= 0
+        ? advanceAmount
+        : remainingAmount;
+    const completionStatus: PaymentStatus =
+      !isFullyPaid && paidAmount <= 0 && toCents(amountDue) < toCents(totalAmount)
+        ? "PARTIAL"
+        : "PAID";
+    const acceptedQuotation = order.quotation?.status === "ACCEPTED";
+    const confirmedOrLater =
+      order.status === "CONFIRMED" ||
+      order.status === "IN_PREPARATION" ||
+      order.status === "READY_FOR_DELIVERY" ||
+      order.status === "OUT_FOR_DELIVERY";
+    const canPay =
+      order.status !== "CANCELLED" &&
+      !isFullyPaid &&
+      (acceptedQuotation || confirmedOrLater);
+    const ineligibleReason =
+      order.status === "PENDING_REVIEW"
+        ? "Payment is available after Hasi sends your quotation and you accept it."
+        : order.status === "QUOTED" && !acceptedQuotation
+          ? "Please accept the custom quotation before proceeding to checkout."
+          : "Payment is not available for this order status.";
+
+    return {
+      totalAmount,
+      paidAmount,
+      advanceAmount,
+      remainingAmount,
+      amountDue,
+      isFullyPaid,
+      paymentStage,
+      completionStatus,
+      canPay,
+      ineligibleReason,
+    };
+  }
+
+  const isFullyPaid = order.payments.some((p) => p.status === "PAID");
+  const sandboxDemoOrder =
+    sandboxMode && order.orderNumber.startsWith("ORD-DEMO-");
+  const canPay =
+    order.status !== "CANCELLED" &&
+    !isFullyPaid &&
+    (order.status === "CONFIRMED" || sandboxDemoOrder);
+
+  return {
+    totalAmount,
+    paidAmount: isFullyPaid ? totalAmount : paidAmount,
+    advanceAmount: totalAmount,
+    remainingAmount: isFullyPaid ? 0 : totalAmount,
+    amountDue: isFullyPaid ? 0 : totalAmount,
+    isFullyPaid,
+    paymentStage: (isFullyPaid ? "FULLY_PAID" : "UNPAID") as CheckoutPaymentStage,
+    completionStatus: "PAID" as PaymentStatus,
+    canPay,
+    ineligibleReason: "Payment is available after Hasi confirms your order.",
+  };
+};
+
+const buildItemsSummary = (
+  order: OrderForPayment,
+  paymentStage?: CheckoutPaymentStage,
+): string => {
+  if (order.orderType === "CUSTOM") {
+    const label = paymentStage === "ADVANCE_PAID" ? "Remaining Balance" : "50% Advance";
+    const base = order.customDescription?.trim() || `Custom order ${order.orderNumber}`;
+    const summary = `${base} (${label})`;
+    return summary.length > 250 ? `${summary.slice(0, 247)}...` : summary;
+  }
   if (order.items.length === 0) {
     return `Hasi's Home Made Order ${order.orderNumber}`;
   }
@@ -324,21 +439,16 @@ export const createPayHereService = (
       );
     }
 
-    const alreadyPaid = order.payments.some((p) => p.status === "PAID");
-    if (alreadyPaid) {
+    const breakdown = computePaymentBreakdown(order, deps.config.sandbox);
+    if (breakdown.isFullyPaid) {
       throw new PayHereServiceError(409, "This order has already been paid");
     }
 
-    const sandboxDemoOrder =
-      deps.config.sandbox && order.orderNumber.startsWith("ORD-DEMO-");
-    if (order.status !== "CONFIRMED" && !sandboxDemoOrder) {
-      throw new PayHereServiceError(
-        409,
-        "Payment is available after Hasi confirms your order.",
-      );
+    if (!breakdown.canPay) {
+      throw new PayHereServiceError(409, breakdown.ineligibleReason);
     }
 
-    const totalAmount = computeAuthoritativeOrderTotal(order);
+    const totalAmount = breakdown.amountDue;
     if (totalAmount <= 0) {
       throw new PayHereServiceError(
         400,
@@ -404,7 +514,7 @@ export const createPayHereService = (
       cancel_url: `${deps.config.frontendUrl}/checkout/${order.id}?payment=cancelled`,
       notify_url: notifyUrl,
       order_id: order.id,
-      items: buildItemsSummary(order),
+      items: buildItemsSummary(order, breakdown.paymentStage),
       amount: formatPayHereAmount(totalAmount),
       currency: DEFAULT_CURRENCY,
       hash,
@@ -495,9 +605,22 @@ export const createPayHereService = (
       throw new PayHereServiceError(400, "Payment currency mismatch");
     }
 
-    const expectedAmount = formatPayHereAmount(
-      computeAuthoritativeOrderTotal(order),
+    const breakdown = computePaymentBreakdown(order, deps.config.sandbox);
+    const existingByPayHereId = order.payments.find(
+      (p) => p.payherePaymentId === input.payment_id,
     );
+    const customSessionPayment = input.custom_1
+      ? order.payments.find((p) => p.id === input.custom_1)
+      : undefined;
+    const expectedNumericAmount = existingByPayHereId
+      ? existingByPayHereId.amount
+      : customSessionPayment
+        ? customSessionPayment.amount
+        : breakdown.isFullyPaid
+          ? breakdown.totalAmount
+          : breakdown.amountDue;
+
+    const expectedAmount = formatPayHereAmount(expectedNumericAmount);
     const receivedAmount = formatPayHereAmount(Number(input.payhere_amount));
 
     if (receivedAmount !== expectedAmount) {
@@ -511,7 +634,17 @@ export const createPayHereService = (
     }
 
     const statusCodeNum = Number(input.status_code);
-    const mappedStatus = mapPayHereStatusCode(statusCodeNum);
+    const rawMappedStatus = mapPayHereStatusCode(statusCodeNum);
+    const mappedStatus =
+      rawMappedStatus === "PAID" && !existingByPayHereId
+        ? breakdown.completionStatus
+        : rawMappedStatus;
+    const noteSuffix =
+      order.orderType === "CUSTOM" && rawMappedStatus === "PAID"
+        ? mappedStatus === "PARTIAL"
+          ? "50% Advance Payment"
+          : "Remaining Balance Payment"
+        : undefined;
 
     const result = await deps.applyNotification({
       orderId: order.id,
@@ -525,6 +658,7 @@ export const createPayHereService = (
       statusMessage: input.status_message ?? null,
       paymentMethodLabel: input.method ?? null,
       customPaymentId: input.custom_1,
+      noteSuffix,
     });
 
     logger.info("payhere.notify", "Processed verified PayHere notification", {
@@ -546,6 +680,168 @@ export const createPayHereService = (
     };
   };
 
+  const buildOrderPaymentStatus = (
+    order: OrderForPayment,
+  ): OrderPaymentStatusResult => {
+    const breakdown = computePaymentBreakdown(order, deps.config.sandbox);
+    const paidPayment = order.payments.find((p) => p.status === "PAID") ?? null;
+    const partialPayment =
+      order.payments.find((p) => p.status === "PARTIAL") ?? null;
+    const latestPayment = paidPayment ?? order.payments[0] ?? null;
+
+    let paymentStatus: PaymentStatus = latestPayment?.status ?? "PENDING";
+    if (breakdown.isFullyPaid) {
+      paymentStatus = "PAID";
+    } else if (
+      breakdown.paymentStage === "ADVANCE_PAID" &&
+      latestPayment?.status !== "FAILED" &&
+      latestPayment?.status !== "CANCELLED"
+    ) {
+      paymentStatus = "PARTIAL";
+    }
+
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      orderStatus: order.status,
+      orderType: order.orderType,
+      customDescription: order.customDescription ?? null,
+      currency: DEFAULT_CURRENCY,
+      subtotal: order.subtotal,
+      deliveryFee: order.deliveryFee,
+      discountAmount: order.discountAmount,
+      totalAmount: breakdown.totalAmount,
+      paidAmount: breakdown.paidAmount,
+      advanceAmount: breakdown.advanceAmount,
+      remainingAmount: breakdown.remainingAmount,
+      amountDue: breakdown.amountDue,
+      paymentStage: breakdown.paymentStage,
+      canPay: breakdown.canPay,
+      fullPaymentNotified: Boolean(
+        order.fullPaymentNotified && breakdown.paymentStage === "ADVANCE_PAID",
+      ),
+      fullPaymentNotifiedAt: order.fullPaymentNotifiedAt ?? null,
+      deliveryMethod: order.deliveryMethod,
+      deliveryAddress: order.deliveryAddress,
+      deliveryPhone: order.deliveryPhone,
+      deliveryDate: order.deliveryDate,
+      customer: order.customer,
+      items: order.items,
+      paymentStatus,
+      hasPaid: breakdown.isFullyPaid,
+      notifyUrlConfigured: Boolean(deps.config.backendPublicUrl),
+      payment: paidPayment ?? partialPayment ?? latestPayment,
+      payments: order.payments,
+    };
+  };
+
+  const confirmClientPayment = async (
+    user: AuthenticatedUser,
+    input: ConfirmClientPaymentInput,
+  ): Promise<OrderPaymentStatusResult> => {
+    ensureConfigured();
+
+    if (!deps.config.sandbox && Boolean(deps.config.backendPublicUrl)) {
+      throw new PayHereServiceError(
+        403,
+        "Direct client payment confirmation is disabled when live PayHere webhook verification is active",
+      );
+    }
+
+    const order = await deps.findOrderById(input.orderId);
+    if (!order) {
+      throw new PayHereServiceError(404, "Order not found");
+    }
+
+    assertOrderAccess(user, order);
+
+    if (order.status === "CANCELLED") {
+      throw new PayHereServiceError(
+        400,
+        "Cannot confirm payment for a cancelled order",
+      );
+    }
+
+    const breakdown = computePaymentBreakdown(order, deps.config.sandbox);
+    if (breakdown.isFullyPaid) {
+      return buildOrderPaymentStatus(order);
+    }
+
+    if (!breakdown.canPay) {
+      throw new PayHereServiceError(409, breakdown.ineligibleReason);
+    }
+
+    const pendingPayment = input.paymentId
+      ? order.payments.find(
+          (p) =>
+            p.id === input.paymentId &&
+            p.orderId === order.id &&
+            p.provider === "PAYHERE" &&
+            p.status === "PENDING",
+        )
+      : order.payments.find(
+          (p) => p.provider === "PAYHERE" && p.status === "PENDING",
+        );
+
+    if (!pendingPayment) {
+      throw new PayHereServiceError(
+        409,
+        "No pending PayHere payment session was found for this order",
+      );
+    }
+
+    const payAmount = breakdown.amountDue;
+    const payStatus = breakdown.completionStatus;
+    const payherePaymentId = `PH-CONFIRMED-${crypto
+      .randomBytes(6)
+      .toString("hex")
+      .toUpperCase()}`;
+
+    const result = await deps.applyNotification({
+      orderId: order.id,
+      orderCurrentStatus: order.status,
+      orderConfirmedAt: order.confirmedAt,
+      payherePaymentId,
+      amount: payAmount,
+      currency: DEFAULT_CURRENCY,
+      status: payStatus,
+      statusCode: 2,
+      statusMessage:
+        payStatus === "PARTIAL"
+          ? "50% advance payment confirmed via PayHere checkout"
+          : "Payment confirmed via PayHere checkout",
+      paymentMethodLabel: "ONLINE",
+      customPaymentId: pendingPayment.id,
+      noteSuffix:
+        order.orderType === "CUSTOM"
+          ? payStatus === "PARTIAL"
+            ? "50% Advance Payment"
+            : "Remaining Balance Payment"
+          : undefined,
+    });
+
+    logger.info("payhere.confirmClient", "Confirmed PayHere payment directly from checkout completion", {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      paymentId: result.payment.id,
+      payherePaymentId,
+      status: result.payment.status,
+      orderConfirmed: result.orderConfirmed,
+    });
+
+    return buildOrderPaymentStatus({
+      ...order,
+      status: result.orderConfirmed ? "CONFIRMED" : order.status,
+      confirmedAt: result.orderConfirmed
+        ? (order.confirmedAt ?? new Date())
+        : order.confirmedAt,
+      payments: [
+        result.payment,
+        ...order.payments.filter((p) => p.id !== result.payment.id),
+      ],
+    });
+  };
+
   const getOrderPaymentStatus = async (
     user: AuthenticatedUser,
     orderId: string,
@@ -557,46 +853,45 @@ export const createPayHereService = (
 
     assertOrderAccess(user, order);
 
-    const paidPayment = order.payments.find((p) => p.status === "PAID") ?? null;
-    const latestPayment = paidPayment ?? order.payments[0] ?? null;
-
-    return {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      orderStatus: order.status,
-      orderType: order.orderType,
-      currency: DEFAULT_CURRENCY,
-      subtotal: order.subtotal,
-      deliveryFee: order.deliveryFee,
-      discountAmount: order.discountAmount,
-      totalAmount: computeAuthoritativeOrderTotal(order),
-      deliveryMethod: order.deliveryMethod,
-      deliveryAddress: order.deliveryAddress,
-      deliveryPhone: order.deliveryPhone,
-      deliveryDate: order.deliveryDate,
-      customer: order.customer,
-      items: order.items,
-      paymentStatus: latestPayment?.status ?? "PENDING",
-      hasPaid: Boolean(paidPayment),
-      notifyUrlConfigured: Boolean(deps.config.backendPublicUrl),
-      payment: latestPayment,
-    };
+    return buildOrderPaymentStatus(order);
   };
 
   const listCustomerOrdersForCheckout = async (user: AuthenticatedUser) => {
     const orders = await deps.findOrdersByCustomerId(user.id);
     return orders.map((order) => {
+      const breakdown = computePaymentBreakdown(order, deps.config.sandbox);
       const paidPayment = order.payments.find((p) => p.status === "PAID");
       const latestPayment = paidPayment ?? order.payments[0] ?? null;
+      let paymentStatus: PaymentStatus = latestPayment?.status ?? "PENDING";
+      if (breakdown.isFullyPaid) {
+        paymentStatus = "PAID";
+      } else if (
+        breakdown.paymentStage === "ADVANCE_PAID" &&
+        latestPayment?.status !== "FAILED" &&
+        latestPayment?.status !== "CANCELLED"
+      ) {
+        paymentStatus = "PARTIAL";
+      }
       return {
         orderId: order.id,
         orderNumber: order.orderNumber,
         orderStatus: order.status,
         orderType: order.orderType,
-        totalAmount: computeAuthoritativeOrderTotal(order),
+        customDescription: order.customDescription ?? null,
+        totalAmount: breakdown.totalAmount,
+        paidAmount: breakdown.paidAmount,
+        advanceAmount: breakdown.advanceAmount,
+        remainingAmount: breakdown.remainingAmount,
+        amountDue: breakdown.amountDue,
+        paymentStage: breakdown.paymentStage,
+        canPay: breakdown.canPay,
+        fullPaymentNotified: Boolean(
+          order.fullPaymentNotified && breakdown.paymentStage === "ADVANCE_PAID",
+        ),
+        fullPaymentNotifiedAt: order.fullPaymentNotifiedAt ?? null,
         currency: DEFAULT_CURRENCY,
-        paymentStatus: latestPayment?.status ?? "PENDING",
-        hasPaid: Boolean(paidPayment),
+        paymentStatus,
+        hasPaid: breakdown.isFullyPaid,
         itemCount: order.items.reduce((sum, item) => sum + item.quantity, 0),
       };
     });
@@ -667,6 +962,7 @@ export const createPayHereService = (
   return {
     createPaymentSession,
     handleNotification,
+    confirmClientPayment,
     getOrderPaymentStatus,
     listCustomerOrdersForCheckout,
     createSandboxDemoOrder,

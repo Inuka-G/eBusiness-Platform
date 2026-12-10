@@ -47,7 +47,13 @@ function InspectionDetails({ order, deliveryView, interactions }: {
     busy={interactions.busy} onAction={interactions.onAction} />;
   const trackingHref = safeTrackingHref(order.pickMeTrackingUrl);
   const amounts = [
-    ["Subtotal", order.subtotal], ["Discount", order.discountAmount],
+    ["Subtotal", order.subtotal],
+    [
+      order.promotion?.code
+        ? `Discount (${order.promotion.code} · ${order.promotion.discountPercentage}%)`
+        : "Discount",
+      order.discountAmount,
+    ],
     ["Delivery fee", order.deliveryFee], ["Total", order.totalAmount],
   ];
   const lifecycle = [

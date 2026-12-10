@@ -1,18 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import {
   checkStockAvailability,
   getOrderReservations,
   reserveStockForOrder,
 } from "@/lib/api/inventory";
+import { getAdminProducts } from "@/lib/api/products";
 import type {
   AvailabilityCheckResponse,
   IngredientSummary,
+  InventoryOrderOption,
   OrderReservationsResponse,
   ReserveOrderStockResponse,
 } from "@/types/inventory";
+import type { AdminProduct } from "@/types/product";
+import OrderSelector from "@/components/admin/inventory/OrderSelector";
 import {
   formatBatchCode,
   formatDate,
@@ -22,6 +26,10 @@ import {
 
 interface AvailabilityAndReservePanelProps {
   ingredients: IngredientSummary[];
+  orders?: InventoryOrderOption[];
+  loadingOrders?: boolean;
+  productRefreshKey?: number;
+  onOpenProductRecipes?: (productId?: string | null) => void;
   onReserved: (response: ReserveOrderStockResponse) => void;
 }
 
@@ -33,6 +41,10 @@ interface DraftRow {
 
 export default function AvailabilityAndReservePanel({
   ingredients,
+  orders = [],
+  loadingOrders = false,
+  productRefreshKey = 0,
+  onOpenProductRecipes,
   onReserved,
 }: AvailabilityAndReservePanelProps) {
   const [checkMode, setCheckMode] = useState<"items" | "product">("items");
@@ -41,6 +53,70 @@ export default function AvailabilityAndReservePanel({
   ]);
   const [productId, setProductId] = useState("");
   const [productQty, setProductQty] = useState("1");
+  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [productsError, setProductsError] = useState("");
+  const [productSearch, setProductSearch] = useState("");
+  const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+  const productDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAdminProducts()
+      .then((list) => {
+        if (cancelled) return;
+        const available = list
+          .filter((item) => item.isAvailable)
+          .sort((a, b) => a.name.localeCompare(b.name));
+        setProducts(available);
+        setProductsError("");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setProductsError(
+          err instanceof ApiError
+            ? err.message
+            : "Failed to load available products.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProducts(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [productRefreshKey]);
+
+  useEffect(() => {
+    const handleMouseDown = (event: MouseEvent) => {
+      if (
+        productDropdownRef.current &&
+        !productDropdownRef.current.contains(event.target as Node)
+      ) {
+        setProductDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => document.removeEventListener("mousedown", handleMouseDown);
+  }, []);
+
+  const selectedProduct = useMemo(
+    () => products.find((item) => item.id === productId) ?? null,
+    [products, productId],
+  );
+
+  const filteredProducts = useMemo(() => {
+    const query = productSearch.trim().toLowerCase();
+    if (!query || (selectedProduct && query === selectedProduct.name.toLowerCase())) {
+      return products;
+    }
+    return products.filter(
+      (item) =>
+        item.name.toLowerCase().includes(query) ||
+        item.category.toLowerCase().includes(query),
+    );
+  }, [products, productSearch, selectedProduct]);
 
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState("");
@@ -48,8 +124,6 @@ export default function AvailabilityAndReservePanel({
     useState<AvailabilityCheckResponse | null>(null);
 
   const [reserveOrderId, setReserveOrderId] = useState("");
-  const [useCheckedItemsForReserve, setUseCheckedItemsForReserve] =
-    useState(true);
   const [reserveNotes, setReserveNotes] = useState("");
   const [reserving, setReserving] = useState(false);
   const [reserveError, setReserveError] = useState("");
@@ -119,10 +193,25 @@ export default function AvailabilityAndReservePanel({
       return;
     }
 
-    const trimmedProductId = productId.trim();
+    let resolvedProductId = productId.trim();
+    if (!resolvedProductId && productSearch.trim()) {
+      const normalizedQuery = productSearch.trim().toLowerCase();
+      const exactMatch = products.find(
+        (item) => item.name.toLowerCase() === normalizedQuery,
+      );
+      const matched =
+        exactMatch ??
+        (filteredProducts.length === 1 ? filteredProducts[0] : null);
+      if (matched) {
+        resolvedProductId = matched.id;
+        setProductId(matched.id);
+        setProductSearch(matched.name);
+      }
+    }
+
     const parsedProductQty = Number(productQty);
-    if (!trimmedProductId) {
-      setCheckError("Enter a Product ID.");
+    if (!resolvedProductId) {
+      setCheckError("Select an available product from the dropdown.");
       return;
     }
     if (!Number.isInteger(parsedProductQty) || parsedProductQty <= 0) {
@@ -133,7 +222,7 @@ export default function AvailabilityAndReservePanel({
     setChecking(true);
     try {
       const res = await checkStockAvailability({
-        productId: trimmedProductId,
+        productId: resolvedProductId,
         productQuantity: parsedProductQty,
       });
       setAvailability(res);
@@ -159,23 +248,10 @@ export default function AvailabilityAndReservePanel({
       return;
     }
 
-    let itemsPayload: Array<{ ingredientId: string; quantity: number }> | undefined;
-    if (useCheckedItemsForReserve && checkMode === "items") {
-      const parsed = buildValidItemsPayload();
-      if (!parsed || parsed.length === 0) {
-        setReserveError(
-          "Enter valid ingredient rows above, or uncheck 'Use ingredient list above' to reserve from the order's recipe/quotation.",
-        );
-        return;
-      }
-      itemsPayload = parsed;
-    }
-
     setReserving(true);
     try {
       const res = await reserveStockForOrder({
         orderId: trimmedOrderId,
-        ...(itemsPayload ? { items: itemsPayload } : {}),
         notes: reserveNotes.trim() || null,
       });
       setReserveResult(res);
@@ -191,14 +267,13 @@ export default function AvailabilityAndReservePanel({
     }
   };
 
-  const handleLookupReservations = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const lookupReservationsById = async (orderIdToInspect: string) => {
     setLookupError("");
     setOrderReservations(null);
 
-    const trimmed = lookupOrderId.trim();
+    const trimmed = orderIdToInspect.trim();
     if (!trimmed) {
-      setLookupError("Enter an Order ID to inspect.");
+      setLookupError("Select an order or paste an Order ID to inspect.");
       return;
     }
 
@@ -215,6 +290,11 @@ export default function AvailabilityAndReservePanel({
     } finally {
       setLookingUp(false);
     }
+  };
+
+  const handleLookupReservations = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await lookupReservationsById(lookupOrderId);
   };
 
   return (
@@ -263,8 +343,18 @@ export default function AvailabilityAndReservePanel({
           className="space-y-4"
         >
           {checkError && (
-            <div className="rounded-lg border border-error/40 bg-error-container px-3.5 py-2 text-xs font-bold text-[#93000A]">
-              {checkError}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error/40 bg-error-container px-3.5 py-2 text-xs font-bold text-[#93000A]">
+              <span>{checkError}</span>
+              {onOpenProductRecipes &&
+                checkError.toLowerCase().includes("no recipe") && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenProductRecipes(selectedProduct?.id ?? null)}
+                    className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-primary hover:bg-surface-container-low"
+                  >
+                    Configure Recipe
+                  </button>
+                )}
             </div>
           )}
 
@@ -339,15 +429,125 @@ export default function AvailabilityAndReservePanel({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-bold text-on-surface-variant">
-                  Product ID *
+                  Product *
                 </label>
-                <input
-                  type="text"
-                  value={productId}
-                  onChange={(e) => setProductId(e.target.value)}
-                  placeholder="Paste Product ID"
-                  className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 font-admin-mono text-xs text-on-surface"
-                />
+                <div ref={productDropdownRef} className="relative">
+                  <input
+                    type="text"
+                    value={productSearch}
+                    onFocus={() => setProductDropdownOpen(true)}
+                    onChange={(e) => {
+                      setProductSearch(e.target.value);
+                      setProductId("");
+                      setProductDropdownOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setProductDropdownOpen(false);
+                      }
+                    }}
+                    placeholder={
+                      loadingProducts
+                        ? "Loading available products..."
+                        : "Search product by name..."
+                    }
+                    className="w-full rounded-lg border border-outline-variant bg-surface py-2 pl-3 pr-14 text-xs text-on-surface focus:border-primary focus:outline-none"
+                  />
+                  <div className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
+                    {productSearch && (
+                      <button
+                        type="button"
+                        aria-label="Clear product selection"
+                        onClick={() => {
+                          setProductSearch("");
+                          setProductId("");
+                          setProductDropdownOpen(true);
+                        }}
+                        className="rounded p-1 text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">
+                          close
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Toggle product dropdown"
+                      onClick={() => setProductDropdownOpen((prev) => !prev)}
+                      className="rounded p-1 text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">
+                        {productDropdownOpen ? "expand_less" : "expand_more"}
+                      </span>
+                    </button>
+                  </div>
+
+                  {productDropdownOpen && (
+                    <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-outline-variant bg-surface-container-lowest py-1 shadow-lg">
+                      {loadingProducts ? (
+                        <p className="px-3 py-2 text-xs text-on-surface-variant">
+                          Loading available products...
+                        </p>
+                      ) : productsError ? (
+                        <p className="px-3 py-2 text-xs text-[#93000A]">
+                          {productsError}
+                        </p>
+                      ) : filteredProducts.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-on-surface-variant">
+                          No matching available products found.
+                        </p>
+                      ) : (
+                        filteredProducts.map((product) => {
+                          const isSelected = product.id === productId;
+                          return (
+                            <button
+                              key={product.id}
+                              type="button"
+                              onClick={() => {
+                                setProductId(product.id);
+                                setProductSearch(product.name);
+                                setCheckError("");
+                                setProductDropdownOpen(false);
+                              }}
+                              className={`flex w-full flex-col items-start px-3 py-2 text-left text-xs transition-colors hover:bg-surface-container ${
+                                isSelected ? "bg-primary/10 text-primary" : "text-on-surface"
+                              }`}
+                            >
+                              <span className="font-bold">{product.name}</span>
+                              <span className="text-[11px] text-on-surface-variant">
+                                {product.category} · {product.unit}{" "}
+                                {typeof product.recipeItemCount === "number"
+                                  ? product.recipeItemCount > 0
+                                    ? `· ${product.recipeItemCount} recipe item(s)`
+                                    : "· No recipe linked"
+                                  : ""}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+                {productsError && !productDropdownOpen && (
+                  <p className="mt-1 text-[11px] text-[#93000A]">
+                    {productsError}
+                  </p>
+                )}
+                {selectedProduct &&
+                  selectedProduct.recipeItemCount === 0 &&
+                  onOpenProductRecipes && (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-on-surface-variant">
+                      <span>No recipe linked to this product yet.</span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenProductRecipes(selectedProduct.id)}
+                        className="font-bold text-primary hover:underline"
+                      >
+                        Configure Recipe
+                      </button>
+                    </div>
+                  )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-bold text-on-surface-variant">
@@ -457,32 +657,18 @@ export default function AvailabilityAndReservePanel({
 
             <div>
               <label className="mb-1 block text-xs font-bold text-on-surface-variant">
-                Confirmed Order ID *
+                Confirmed Order *
               </label>
-              <input
-                type="text"
+              <OrderSelector
+                orders={orders}
+                loading={loadingOrders}
                 value={reserveOrderId}
-                onChange={(e) => setReserveOrderId(e.target.value)}
-                placeholder="Paste confirmed Order ID"
-                className="w-full rounded-lg border border-outline-variant bg-surface px-3.5 py-2 font-admin-mono text-xs text-on-surface"
+                onChange={setReserveOrderId}
+                preferredStatuses={["CONFIRMED", "IN_PREPARATION"]}
+                placeholder="Search confirmed order or paste Order ID..."
                 required
               />
             </div>
-
-            {checkMode === "items" && (
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-on-surface-variant">
-                <input
-                  type="checkbox"
-                  checked={useCheckedItemsForReserve}
-                  onChange={(e) =>
-                    setUseCheckedItemsForReserve(e.target.checked)
-                  }
-                  className="rounded border-outline-variant text-primary focus:ring-primary"
-                />
-                Use ingredient list from estimator (uncheck to auto-load from
-                order recipe/quotation)
-              </label>
-            )}
 
             <div>
               <label className="mb-1 block text-xs font-bold text-on-surface-variant">
@@ -534,13 +720,17 @@ export default function AvailabilityAndReservePanel({
             onSubmit={(e) => void handleLookupReservations(e)}
             className="mt-3 flex gap-2"
           >
-            <input
-              type="text"
-              value={lookupOrderId}
-              onChange={(e) => setLookupOrderId(e.target.value)}
-              placeholder="Paste Order ID"
-              className="min-w-0 flex-1 rounded-lg border border-outline-variant bg-surface px-3.5 py-2 font-admin-mono text-xs text-on-surface"
-            />
+            <div className="min-w-0 flex-1">
+              <OrderSelector
+                orders={orders}
+                loading={loadingOrders}
+                value={lookupOrderId}
+                onChange={setLookupOrderId}
+                onSelectOrder={(order) => void lookupReservationsById(order.id)}
+                preferredStatuses={["CONFIRMED", "IN_PREPARATION", "READY_FOR_DELIVERY"]}
+                placeholder="Search order by # or customer..."
+              />
+            </div>
             <button
               type="submit"
               disabled={lookingUp}

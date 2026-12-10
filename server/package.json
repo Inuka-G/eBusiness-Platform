@@ -6,7 +6,7 @@
     "dev": "tsx watch src/app.ts",
     "build": "tsc",
     "start": "node dist/src/app.js",
-    "test": "tsx --test tests/auth.test.ts tests/costing.test.ts tests/inventory.test.ts tests/orderApi.test.ts tests/orderCancellation.test.ts tests/orderLifecycle.test.ts tests/orderPostgres.test.ts tests/orderReview.test.ts tests/orderTracking.test.ts tests/orderWorkflow.test.ts tests/standardOrder.test.ts tests/payment.test.ts tests/review.test.ts",
+    "test": "tsx --test tests/auth.test.ts tests/costing.test.ts tests/coupon.test.ts tests/delivery.test.ts tests/inventory.test.ts tests/orderApi.test.ts tests/orderCancellation.test.ts tests/orderLifecycle.test.ts tests/orderPostgres.test.ts tests/orderReview.test.ts tests/orderTracking.test.ts tests/orderWorkflow.test.ts tests/standardOrder.test.ts tests/payment.test.ts tests/review.test.ts",
     "payhere:notify": "tsx scripts/simulatePayHereNotify.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

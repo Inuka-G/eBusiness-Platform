@@ -1,6 +1,9 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import CartLink from "@/components/cart/CartLink";
-import CustomerNavigation from "@/components/customer/CustomerNavigation";
+import CustomerNavigation, {
+  CustomerNavigationFallback,
+} from "@/components/customer/CustomerNavigation";
 
 export default function CustomerLayout({
   children,

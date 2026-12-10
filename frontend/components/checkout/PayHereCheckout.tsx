@@ -13,6 +13,11 @@ import {
 } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import {
+  applyCouponToOrder,
+  removeCouponFromOrder,
+} from "@/lib/api/coupons";
+import {
+  confirmClientPayment,
   createDemoCheckoutOrder,
   createPaymentSession,
   getPaymentStatus,
@@ -43,6 +48,7 @@ interface PayHereCheckoutProps {
 
 const PAYHERE_SDK_URL = "https://www.payhere.lk/lib/payhere.js";
 const POLL_INTERVAL_MS = 2000;
+const DIRECT_CONFIRM_MAX_WAIT_MS = 2000;
 const MAX_VERIFY_POLLS = 15;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -66,6 +72,8 @@ const getPaymentStatusBadgeClass = (status: PaymentStatus): string => {
   switch (status) {
     case "PAID":
       return "bg-secondary-container text-secondary";
+    case "PARTIAL":
+      return "bg-teal-100 text-teal-800";
     case "FAILED":
       return "bg-error-container text-error";
     case "CANCELLED":
@@ -98,6 +106,7 @@ export default function PayHereCheckout({
   const [uiState, setUiState] = useState<CheckoutUiState>("idle");
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [advanceJustCompleted, setAdvanceJustCompleted] = useState(false);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -107,15 +116,28 @@ export default function PayHereCheckout({
   const [city, setCity] = useState("Colombo");
   const [country, setCountry] = useState("Sri Lanka");
 
+  const [couponInput, setCouponInput] = useState("");
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [appliedCouponInfo, setAppliedCouponInfo] = useState<{
+    code: string;
+    discountPercentage: number;
+  } | null>(null);
+
   const hydratedOrderIdRef = useRef<string | null>(null);
   const isSubmittingRef = useRef(false);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const optimisticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(true);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
+    }
+    if (optimisticTimerRef.current) {
+      clearTimeout(optimisticTimerRef.current);
+      optimisticTimerRef.current = null;
     }
   }, []);
 
@@ -147,12 +169,34 @@ export default function PayHereCheckout({
   );
 
   const syncUiWithBackendStatus = useCallback(
-    (data: OrderPaymentStatusResponse, preserveActivePopup = false) => {
+    (
+      data: OrderPaymentStatusResponse,
+      preserveActivePopup = false,
+      activePaymentId?: string,
+    ) => {
       if (data.hasPaid || data.paymentStatus === "PAID") {
         stopPolling();
+        setAdvanceJustCompleted(false);
         setUiState("paid");
         setStatusNotice(
           "Your payment has been verified and recorded. Thank you for ordering from Hasi's Home Made!",
+        );
+        setActionError(null);
+        return true;
+      }
+
+      if (
+        activePaymentId &&
+        data.paymentStage === "ADVANCE_PAID" &&
+        data.payments?.some(
+          (p) => p.id === activePaymentId && p.status === "PARTIAL",
+        )
+      ) {
+        stopPolling();
+        setUiState("idle");
+        setAdvanceJustCompleted(true);
+        setStatusNotice(
+          "Your 50% advance payment has been verified and your custom order is now confirmed!",
         );
         setActionError(null);
         return true;
@@ -187,8 +231,88 @@ export default function PayHereCheckout({
     [stopPolling],
   );
 
+  const confirmDirectWithServer = useCallback(
+    async (targetOrderId: string, paymentId?: string) => {
+      stopPolling();
+      setUiState("verifying");
+      setActionError(null);
+      setStatusNotice("Confirming your payment...");
+
+      let settled = false;
+      const expectsFullCompletion =
+        orderData?.orderType !== "CUSTOM" ||
+        orderData?.paymentStage === "ADVANCE_PAID";
+      optimisticTimerRef.current = setTimeout(() => {
+        if (settled || !isMountedRef.current || !expectsFullCompletion) return;
+        setUiState("paid");
+        setStatusNotice(
+          "Your payment has been verified and recorded. Thank you for ordering from Hasi's Home Made!",
+        );
+        setOrderData((prev) =>
+          prev
+            ? {
+                ...prev,
+                paymentStatus: "PAID",
+                hasPaid: true,
+                orderStatus:
+                  prev.orderStatus === "PENDING_REVIEW" ||
+                  prev.orderStatus === "QUOTED"
+                    ? "CONFIRMED"
+                    : prev.orderStatus,
+              }
+            : prev,
+        );
+      }, DIRECT_CONFIRM_MAX_WAIT_MS);
+
+      try {
+        const confirmed = await confirmClientPayment({
+          orderId: targetOrderId,
+          paymentId,
+        });
+        settled = true;
+        if (optimisticTimerRef.current) {
+          clearTimeout(optimisticTimerRef.current);
+          optimisticTimerRef.current = null;
+        }
+        if (!isMountedRef.current) return;
+        setOrderData(confirmed);
+        if (confirmed.paymentStage === "ADVANCE_PAID") {
+          stopPolling();
+          setUiState("idle");
+          setAdvanceJustCompleted(true);
+          setStatusNotice(
+            "Your 50% advance payment has been verified and your custom order is now confirmed!",
+          );
+          setActionError(null);
+        } else {
+          syncUiWithBackendStatus(confirmed, false, paymentId);
+        }
+      } catch (err) {
+        settled = true;
+        if (optimisticTimerRef.current) {
+          clearTimeout(optimisticTimerRef.current);
+          optimisticTimerRef.current = null;
+        }
+        if (!isMountedRef.current) return;
+        setUiState("failed");
+        setStatusNotice(null);
+        setActionError(
+          err instanceof Error
+            ? err.message
+            : "Payment was completed in PayHere, but confirming the order failed. Please click 'Refresh Status'.",
+        );
+      }
+    },
+    [
+      orderData?.orderType,
+      orderData?.paymentStage,
+      stopPolling,
+      syncUiWithBackendStatus,
+    ],
+  );
+
   const startVerificationPolling = useCallback(
-    (targetOrderId: string) => {
+    (targetOrderId: string, paymentId?: string) => {
       stopPolling();
       let attempts = 0;
 
@@ -199,9 +323,35 @@ export default function PayHereCheckout({
           if (!isMountedRef.current) return;
 
           setOrderData(latest);
-          const resolved = syncUiWithBackendStatus(latest);
+          const resolved = syncUiWithBackendStatus(latest, false, paymentId);
           if (resolved) {
             return;
+          }
+
+          if (attempts === 1 && latest.payment?.status === "PENDING") {
+            try {
+              const confirmed = await confirmClientPayment({
+                orderId: targetOrderId,
+                paymentId: paymentId ?? latest.payment.id,
+              });
+              if (!isMountedRef.current) return;
+              setOrderData(confirmed);
+              if (confirmed.paymentStage === "ADVANCE_PAID") {
+                stopPolling();
+                setUiState("idle");
+                setAdvanceJustCompleted(true);
+                setStatusNotice(
+                  "Your 50% advance payment has been verified and your custom order is now confirmed!",
+                );
+                setActionError(null);
+                return;
+              }
+              if (syncUiWithBackendStatus(confirmed, false, paymentId)) {
+                return;
+              }
+            } catch {
+              // Live mode disables direct confirm; continue waiting for webhook
+            }
           }
         } catch {
           // Continue polling until timeout; user can also refresh manually
@@ -230,11 +380,15 @@ export default function PayHereCheckout({
 
       const resolved = syncUiWithBackendStatus(latest);
       if (!resolved && initialReturnHint === "returned") {
-        setUiState("verifying");
-        setStatusNotice(
-          "Checking verified payment confirmation from PayHere...",
-        );
-        startVerificationPolling(orderId);
+        if (!latest.notifyUrlConfigured && latest.payment?.status === "PENDING") {
+          await confirmDirectWithServer(orderId, latest.payment.id);
+        } else {
+          setUiState("verifying");
+          setStatusNotice(
+            "Checking verified payment confirmation from PayHere...",
+          );
+          startVerificationPolling(orderId);
+        }
       } else if (!resolved && initialReturnHint === "cancelled") {
         setUiState("cancelled");
         setStatusNotice(
@@ -254,6 +408,7 @@ export default function PayHereCheckout({
       }
     }
   }, [
+    confirmDirectWithServer,
     hydrateCustomerForm,
     initialReturnHint,
     orderId,
@@ -277,11 +432,15 @@ export default function PayHereCheckout({
 
           const resolved = syncUiWithBackendStatus(latest);
           if (!resolved && initialReturnHint === "returned") {
-            setUiState("verifying");
-            setStatusNotice(
-              "Checking verified payment confirmation from PayHere...",
-            );
-            startVerificationPolling(orderId);
+            if (!latest.notifyUrlConfigured && latest.payment?.status === "PENDING") {
+              await confirmDirectWithServer(orderId, latest.payment.id);
+            } else {
+              setUiState("verifying");
+              setStatusNotice(
+                "Checking verified payment confirmation from PayHere...",
+              );
+              startVerificationPolling(orderId);
+            }
           } else if (!resolved && initialReturnHint === "cancelled") {
             setUiState("cancelled");
             setStatusNotice(
@@ -336,6 +495,7 @@ export default function PayHereCheckout({
     };
   }, [
     authLoading,
+    confirmDirectWithServer,
     hydrateCustomerForm,
     initialReturnHint,
     orderId,
@@ -409,12 +569,17 @@ export default function PayHereCheckout({
       payhereSdk.onCompleted = (completedOrderId: string) => {
         if (!isMountedRef.current) return;
         isSubmittingRef.current = false;
+        const targetOrderId = completedOrderId || orderId;
+        if (!orderData.notifyUrlConfigured) {
+          void confirmDirectWithServer(targetOrderId, session.paymentId);
+          return;
+        }
         setUiState("verifying");
         setActionError(null);
         setStatusNotice(
           `Payment submitted for order ${orderData.orderNumber}. Verifying confirmation with PayHere...`,
         );
-        startVerificationPolling(completedOrderId || orderId);
+        startVerificationPolling(targetOrderId, session.paymentId);
       };
 
       payhereSdk.onDismissed = () => {
@@ -500,6 +665,67 @@ export default function PayHereCheckout({
           : "Unable to create sandbox demo order.",
       );
       setCreatingDemoOrder(false);
+    }
+  };
+
+  const handleApplyOrderCoupon = async () => {
+    if (!orderData || couponBusy) return;
+    const code = couponInput.trim().toUpperCase();
+    setCouponError(null);
+    if (!code) {
+      setCouponError("Enter a coupon code.");
+      return;
+    }
+
+    setCouponBusy(true);
+    try {
+      const updated = await applyCouponToOrder(orderData.orderId, code);
+      setOrderData((prev) =>
+        prev
+          ? {
+              ...prev,
+              discountAmount: updated.discountAmount,
+              totalAmount: updated.totalAmount,
+            }
+          : prev,
+      );
+      setAppliedCouponInfo({
+        code: updated.coupon.code,
+        discountPercentage: updated.coupon.discountPercentage,
+      });
+      setCouponInput(updated.coupon.code);
+    } catch (err) {
+      setCouponError(
+        err instanceof Error ? err.message : "Could not apply coupon code.",
+      );
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  const handleRemoveOrderCoupon = async () => {
+    if (!orderData || couponBusy) return;
+    setCouponBusy(true);
+    setCouponError(null);
+    try {
+      const updated = await removeCouponFromOrder(orderData.orderId);
+      setOrderData((prev) =>
+        prev
+          ? {
+              ...prev,
+              discountAmount: updated.discountAmount,
+              totalAmount: updated.totalAmount,
+            }
+          : prev,
+      );
+      setAppliedCouponInfo(null);
+      setCouponInput("");
+    } catch (err) {
+      setCouponError(
+        err instanceof Error ? err.message : "Could not remove coupon.",
+      );
+    } finally {
+      setCouponBusy(false);
     }
   };
 
@@ -660,18 +886,24 @@ export default function PayHereCheckout({
                       <span className="material-symbols-outlined text-lg">receipt_long</span>
                       View Receipt
                     </Link>
-                  ) : order.orderStatus === "CONFIRMED" || order.orderNumber.startsWith("ORD-DEMO-") ? (
+                  ) : (order.canPay ?? (order.orderStatus === "CONFIRMED" || order.orderNumber.startsWith("ORD-DEMO-"))) ? (
                     <Link
                       href={`/checkout/${order.orderId}`}
                       className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-primary-container"
                     >
                       <span className="material-symbols-outlined text-lg">payments</span>
-                      {order.orderNumber.startsWith("ORD-DEMO-") ? "Proceed to Sandbox Pay" : "Proceed to Pay"}
+                      {order.orderNumber.startsWith("ORD-DEMO-")
+                        ? "Proceed to Sandbox Pay"
+                        : order.orderType === "CUSTOM"
+                          ? order.paymentStage === "ADVANCE_PAID"
+                            ? `Pay Remaining (${formatLKR(order.amountDue ?? order.totalAmount)})`
+                            : `Pay 50% Advance (${formatLKR(order.amountDue ?? order.totalAmount)})`
+                          : "Proceed to Pay"}
                     </Link>
                   ) : (
                     <p className="text-sm text-on-surface-variant">
                       {order.orderStatus === "PENDING_REVIEW" || order.orderStatus === "QUOTED"
-                        ? "Waiting for owner confirmation"
+                        ? "Waiting for quotation / owner confirmation"
                         : order.orderStatus === "CANCELLED"
                           ? "Order cancelled"
                           : "Payment is not available for this order status"}
@@ -811,7 +1043,7 @@ export default function PayHereCheckout({
                           Amount Paid
                         </dt>
                         <dd className="font-mono text-sm font-bold">
-                          {formatLKR(orderData.payment?.amount ?? orderData.totalAmount)}
+                          {formatLKR(orderData.paidAmount ?? orderData.payment?.amount ?? orderData.totalAmount)}
                         </dd>
                       </div>
                       {orderData.payment?.payherePaymentId && (
@@ -835,6 +1067,59 @@ export default function PayHereCheckout({
                         </div>
                       )}
                     </dl>
+                    {orderData.orderType === "CUSTOM" && (
+                      <div className="pt-3">
+                        <Link
+                          href="/custom-order"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-white"
+                        >
+                          Back to Custom Orders
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {uiState !== "paid" && orderData.paymentStage === "ADVANCE_PAID" && (
+              <div
+                role="status"
+                className={`rounded-xl border p-5 ${
+                  advanceJustCompleted || orderData.fullPaymentNotified
+                    ? "border-teal-300 bg-teal-50"
+                    : "border-outline-variant bg-surface-container-low"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <span className="material-symbols-outlined text-2xl text-teal-700">
+                    check_circle
+                  </span>
+                  <div className="space-y-1.5">
+                    <p className="text-base font-bold text-teal-950">
+                      {advanceJustCompleted
+                        ? "50% Advance Payment Successful — Order Confirmed!"
+                        : "50% Advance Already Paid"}
+                    </p>
+                    <p className="text-xs text-teal-900">
+                      Paid: <b>{formatLKR(orderData.paidAmount ?? 0)}</b> · Remaining balance due:{" "}
+                      <b>{formatLKR(orderData.remainingAmount ?? orderData.amountDue ?? 0)}</b>
+                    </p>
+                    {orderData.fullPaymentNotified && (
+                      <p className="rounded-lg bg-amber-100 px-3 py-2 text-xs font-bold text-amber-950">
+                        Hasi has requested the remaining full payment so your custom order can proceed to delivery.
+                      </p>
+                    )}
+                    {orderData.orderType === "CUSTOM" && (
+                      <div className="pt-1">
+                        <Link
+                          href="/custom-order"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                        >
+                          &larr; Return to Custom Orders
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -851,35 +1136,12 @@ export default function PayHereCheckout({
                   </span>
                   <div className="space-y-1.5">
                     <p className="text-sm font-bold text-on-surface">
-                      Verifying Payment Notification
+                      Confirming Payment
                     </p>
                     <p className="text-xs text-on-surface-variant">
                       {statusNotice ||
-                        "Waiting for signed backend confirmation from PayHere..."}
+                        "Waiting for confirmation from PayHere..."}
                     </p>
-                    {orderData.notifyUrlConfigured === false && (
-                      <p className="rounded-md border border-outline-variant bg-surface-container-lowest px-3 py-2 text-xs text-on-surface">
-                        <strong>Local webhook tip:</strong>{" "}
-                        <code className="font-mono">BACKEND_PUBLIC_URL</code> is
-                        currently empty, so PayHere cannot reach{" "}
-                        <code className="font-mono">
-                          localhost:5050/api/payments/notify
-                        </code>
-                        . Either start a tunnel (
-                        <code className="font-mono">
-                          cloudflared tunnel --url http://localhost:5050
-                        </code>
-                        , set{" "}
-                        <code className="font-mono">BACKEND_PUBLIC_URL</code> in{" "}
-                        <code className="font-mono">.env</code>, and restart the
-                        backend), or send a signed local notification without a
-                        tunnel:{" "}
-                        <code className="font-mono">
-                          cd server &amp;&amp; npm run payhere:notify --{" "}
-                          {orderData.orderNumber}
-                        </code>
-                      </p>
-                    )}
                   </div>
                 </div>
               </div>
@@ -1065,36 +1327,52 @@ export default function PayHereCheckout({
                   <p className="text-sm font-bold text-error">
                     This order has been cancelled and can no longer be paid.
                   </p>
-                ) : orderData.orderStatus !== "CONFIRMED" &&
-                  !orderData.orderNumber.startsWith("ORD-DEMO-") &&
-                  uiState !== "paid" ? (
+                ) : !(
+                    orderData.canPay ??
+                    (orderData.orderStatus === "CONFIRMED" ||
+                      orderData.orderNumber.startsWith("ORD-DEMO-"))
+                  ) && uiState !== "paid" ? (
                   <p className="rounded-lg bg-surface-container-low p-4 text-center text-sm text-on-surface-variant">
-                    PayHere checkout becomes available after Hasi confirms your order.
+                    {orderData.orderType === "CUSTOM"
+                      ? "PayHere checkout becomes available after you accept the quotation."
+                      : "PayHere checkout becomes available after Hasi confirms your order."}
                   </p>
                 ) : uiState !== "paid" ? (
-                  <button
-                    type="submit"
-                    disabled={isActionLocked || sdkStatus !== "ready"}
-                    className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <span className="material-symbols-outlined text-xl">
-                      {uiState === "creating_session" ||
-                      uiState === "verifying"
-                        ? "hourglass_top"
-                        : "lock"}
-                    </span>
-                    {uiState === "creating_session"
-                      ? "Preparing Secure Payment..."
-                      : uiState === "popup_open"
-                        ? "PayHere Checkout Open..."
-                        : uiState === "verifying"
-                          ? "Confirming Payment..."
-                          : sdkStatus === "loading"
-                            ? "Loading PayHere SDK..."
-                            : uiState === "failed" || uiState === "cancelled"
-                              ? `Retry Payment (${formatLKR(orderData.totalAmount)})`
-                              : `Pay ${formatLKR(orderData.totalAmount)} with PayHere`}
-                  </button>
+                  (() => {
+                    const payableAmount =
+                      orderData.amountDue ?? orderData.totalAmount;
+                    const payActionLabel =
+                      orderData.orderType === "CUSTOM"
+                        ? orderData.paymentStage === "ADVANCE_PAID"
+                          ? `Pay Remaining Balance (${formatLKR(payableAmount)}) with PayHere`
+                          : `Pay 50% Advance (${formatLKR(payableAmount)}) with PayHere`
+                        : `Pay ${formatLKR(payableAmount)} with PayHere`;
+                    return (
+                      <button
+                        type="submit"
+                        disabled={isActionLocked || sdkStatus !== "ready"}
+                        className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <span className="material-symbols-outlined text-xl">
+                          {uiState === "creating_session" ||
+                          uiState === "verifying"
+                            ? "hourglass_top"
+                            : "lock"}
+                        </span>
+                        {uiState === "creating_session"
+                          ? "Preparing Secure Payment..."
+                          : uiState === "popup_open"
+                            ? "PayHere Checkout Open..."
+                            : uiState === "verifying"
+                              ? "Confirming Payment..."
+                              : sdkStatus === "loading"
+                                ? "Loading PayHere SDK..."
+                                : uiState === "failed" || uiState === "cancelled"
+                                  ? `Retry Payment (${formatLKR(payableAmount)})`
+                                  : payActionLabel}
+                      </button>
+                    );
+                  })()
                 ) : null}
 
                 <p className="text-center text-xs text-on-surface-variant">
@@ -1116,7 +1394,21 @@ export default function PayHereCheckout({
               </p>
 
               <div className="mt-5 divide-y divide-outline-variant/40 border-y border-outline-variant/40">
-                {orderData.items.length === 0 ? (
+                {orderData.orderType === "CUSTOM" ? (
+                  <div className="py-4 text-sm">
+                    <p className="font-bold text-on-surface">
+                      {orderData.customDescription ||
+                        `Custom homemade order (${orderData.orderNumber})`}
+                    </p>
+                    <p className="mt-1 text-xs text-on-surface-variant">
+                      {orderData.paymentStage === "ADVANCE_PAID"
+                        ? "Custom order · Remaining 50% balance"
+                        : orderData.paymentStage === "FULLY_PAID"
+                          ? "Custom order · Paid in full"
+                          : "Custom order · 50% advance payment"}
+                    </p>
+                  </div>
+                ) : orderData.items.length === 0 ? (
                   <div className="py-4 text-sm text-on-surface-variant">
                     Custom homemade order ({orderData.orderNumber})
                   </div>
@@ -1153,7 +1445,12 @@ export default function PayHereCheckout({
 
                 {orderData.discountAmount > 0 && (
                   <div className="flex items-center justify-between text-secondary">
-                    <dt>Discount</dt>
+                    <dt>
+                      Discount
+                      {appliedCouponInfo
+                        ? ` (${appliedCouponInfo.code} · ${appliedCouponInfo.discountPercentage}%)`
+                        : ""}
+                    </dt>
                     <dd className="font-mono font-bold">
                       -{formatLKR(orderData.discountAmount)}
                     </dd>
@@ -1169,11 +1466,103 @@ export default function PayHereCheckout({
 
                 <div className="flex items-center justify-between border-t border-outline-variant/60 pt-3 text-base font-bold text-on-surface">
                   <dt>Total ({orderData.currency})</dt>
-                  <dd className="font-mono text-xl text-primary">
+                  <dd className="font-mono text-lg text-on-surface">
                     {formatLKR(orderData.totalAmount)}
                   </dd>
                 </div>
+
+                {orderData.orderType === "CUSTOM" && (
+                  <>
+                    {(orderData.paidAmount ?? 0) > 0 && (
+                      <div className="flex items-center justify-between text-secondary">
+                        <dt>Paid So Far</dt>
+                        <dd className="font-mono font-bold">
+                          -{formatLKR(orderData.paidAmount ?? 0)}
+                        </dd>
+                      </div>
+                    )}
+                    {!orderData.hasPaid && (
+                      <div className="flex items-center justify-between border-t border-outline-variant/40 pt-2 text-base font-bold text-primary">
+                        <dt>
+                          {orderData.paymentStage === "ADVANCE_PAID"
+                            ? "Remaining Balance Due"
+                            : "50% Advance Due Now"}
+                        </dt>
+                        <dd className="font-mono text-xl">
+                          {formatLKR(orderData.amountDue ?? orderData.totalAmount)}
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                )}
               </dl>
+
+              {!orderData.hasPaid &&
+                !isActionLocked &&
+                orderData.orderType !== "CUSTOM" &&
+                (orderData.paidAmount ?? 0) === 0 &&
+                orderData.orderStatus !== "DELIVERED" &&
+                orderData.subtotal > 0 && (
+                  <div className="mt-4 border-t border-outline-variant/40 pt-4">
+                    <label
+                      htmlFor="payhere-coupon-code"
+                      className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-on-surface-variant"
+                    >
+                      Coupon code
+                    </label>
+                    {orderData.discountAmount > 0 ? (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-secondary/30 bg-secondary-container/40 px-3 py-2 text-xs">
+                        <span className="font-bold text-secondary">
+                          {appliedCouponInfo
+                            ? `${appliedCouponInfo.code} (${appliedCouponInfo.discountPercentage}% off) applied`
+                            : "Coupon discount applied"}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={couponBusy}
+                          onClick={() => void handleRemoveOrderCoupon()}
+                          className="font-bold text-error hover:underline disabled:opacity-50"
+                        >
+                          {couponBusy ? "Removing..." : "Remove"}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        <input
+                          id="payhere-coupon-code"
+                          type="text"
+                          maxLength={32}
+                          value={couponInput}
+                          onChange={(e) => {
+                            setCouponInput(e.target.value.toUpperCase());
+                            if (couponError) setCouponError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleApplyOrderCoupon();
+                            }
+                          }}
+                          placeholder="Enter coupon code"
+                          className="min-w-0 flex-1 rounded-md border border-outline-variant bg-white px-3 py-2 font-mono text-xs uppercase outline-none focus:border-primary"
+                        />
+                        <button
+                          type="button"
+                          disabled={couponBusy || !couponInput.trim()}
+                          onClick={() => void handleApplyOrderCoupon()}
+                          className="shrink-0 rounded-md border border-primary px-3.5 py-2 text-xs font-bold text-primary transition hover:bg-primary/5 disabled:opacity-50"
+                        >
+                          {couponBusy ? "Applying..." : "Apply"}
+                        </button>
+                      </div>
+                    )}
+                    {couponError && (
+                      <p role="alert" className="mt-1.5 text-xs font-medium text-error">
+                        {couponError}
+                      </p>
+                    )}
+                  </div>
+                )}
             </div>
           </aside>
         </div>

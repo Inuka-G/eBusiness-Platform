@@ -81,6 +81,11 @@ export interface OrderDetails extends OrderSummary, OrderLifecycleTimestamps {
   subtotal: string;
   discountAmount: string;
   deliveryFee: string;
+  promotion?: {
+    code: string | null;
+    title: string;
+    discountPercentage: number;
+  } | null;
   updatedAt: string;
   pickMeTrackingUrl: string | null;
   items: OrderItem[];
@@ -217,6 +222,7 @@ export interface CreateStandardOrderPayload {
   deliveryMethod: StandardDeliveryMethod;
   deliveryNotes?: string;
   paymentMethod: StandardPaymentMethod;
+  couponCode?: string;
 }
 
 export interface CreateStandardOrderResponse {
@@ -224,8 +230,11 @@ export interface CreateStandardOrderResponse {
   orderNumber: string;
   status: "PENDING_REVIEW";
   subtotal: number;
+  discountAmount?: number;
   deliveryFee: number;
   totalAmount: number;
+  couponCode?: string | null;
+  discountPercentage?: number | null;
   createdAt: string;
   paymentMethod: StandardPaymentMethod;
 }

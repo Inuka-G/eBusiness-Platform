@@ -46,18 +46,71 @@ interface SaveQuotationInput {
   notes?: string;
 }
 
+const FULL_PAYMENT_NOTIFIED_PREFIX = "[FULL_PAYMENT_NOTIFIED]";
+
 const numberValue = (value: Prisma.Decimal | number): number => Number(value);
+const roundMoney = (value: number): number => Math.round(value * 100) / 100;
 
 const serializeOrder = (order: Awaited<ReturnType<typeof findCustomOrder>>) => {
   if (!order) return null;
   const quotation = order.quotation;
+  const quotationTotal = quotation ? numberValue(quotation.totalQuotedPrice) : 0;
+  const orderTotal = numberValue(order.totalAmount);
+  const totalAmount = orderTotal > 0 ? orderTotal : quotationTotal;
+  const advanceAmount = Math.round(totalAmount * 50) / 100;
+
+  const payments = (order.payments ?? []).map((payment) => ({
+    id: payment.id,
+    amount: numberValue(payment.amount),
+    status: payment.status,
+    method: payment.method,
+    provider: payment.provider,
+    payherePaymentId: payment.payherePaymentId,
+    referenceNumber: payment.referenceNumber,
+    paidAt: payment.paidAt?.toISOString() ?? null,
+    notes: payment.notes,
+    createdAt: payment.createdAt.toISOString(),
+  }));
+
+  const paidAmount = roundMoney(
+    payments
+      .filter((p) => p.status === "PAID" || p.status === "PARTIAL")
+      .reduce((sum, p) => sum + p.amount, 0),
+  );
+  const remainingAmount = Math.max(0, roundMoney(totalAmount - paidAmount));
+  const paymentStage =
+    totalAmount > 0 && Math.round(paidAmount * 100) >= Math.round(totalAmount * 100)
+      ? ("FULLY_PAID" as const)
+      : paidAmount > 0
+        ? ("ADVANCE_PAID" as const)
+        : ("UNPAID" as const);
+
+  const latestNotifyEntry =
+    (order.statusHistory ?? []).find((entry) =>
+      entry.note?.startsWith(FULL_PAYMENT_NOTIFIED_PREFIX),
+    ) ?? null;
+
+  const { statusHistory: _statusHistory, payments: _rawPayments, ...restOrder } = order;
+
   return {
-    ...order,
+    ...restOrder,
     subtotal: numberValue(order.subtotal),
     deliveryFee: numberValue(order.deliveryFee),
-    totalAmount: numberValue(order.totalAmount),
+    totalAmount,
     estimatedCost: numberValue(order.estimatedCost),
     estimatedProfit: numberValue(order.estimatedProfit),
+    paymentSummary: {
+      totalAmount,
+      advanceAmount,
+      paidAmount,
+      remainingAmount,
+      paymentStage,
+      fullPaymentNotified: paymentStage === "ADVANCE_PAID" && Boolean(latestNotifyEntry),
+      fullPaymentNotifiedAt: latestNotifyEntry
+        ? latestNotifyEntry.createdAt.toISOString()
+        : null,
+      payments,
+    },
     quotation: quotation
       ? {
           ...quotation,
@@ -370,4 +423,62 @@ export const respondToQuotation = async (
     ]);
   }
   return serializeOrder(await findCustomOrder(quotation.orderId));
+};
+
+export const notifyCustomOrderFullPayment = async (
+  orderId: string,
+  ownerId: string,
+) => {
+  const order = await findCustomOrder(orderId);
+  if (!order) {
+    throw new QuotationServiceError("Customized order not found", 404);
+  }
+  if (order.status === "CANCELLED") {
+    throw new QuotationServiceError(
+      "Cannot request full payment for a cancelled order",
+      409,
+    );
+  }
+  if (!order.quotation || order.quotation.status !== "ACCEPTED") {
+    throw new QuotationServiceError(
+      "The customer must accept the quotation before full payment can be requested",
+      409,
+    );
+  }
+
+  const totalAmount =
+    numberValue(order.totalAmount) > 0
+      ? numberValue(order.totalAmount)
+      : numberValue(order.quotation.totalQuotedPrice);
+
+  const paidAmount = roundMoney(
+    (order.payments ?? [])
+      .filter((p) => p.status === "PAID" || p.status === "PARTIAL")
+      .reduce((sum, p) => sum + numberValue(p.amount), 0),
+  );
+  const remainingAmount = Math.max(0, roundMoney(totalAmount - paidAmount));
+
+  if (paidAmount <= 0) {
+    throw new QuotationServiceError(
+      "The 50% advance payment must be paid before notifying for full payment",
+      409,
+    );
+  }
+  if (Math.round(remainingAmount * 100) <= 0) {
+    throw new QuotationServiceError(
+      "This customized order has already been paid in full",
+      409,
+    );
+  }
+
+  await prisma.orderStatusHistory.create({
+    data: {
+      orderId: order.id,
+      status: order.status,
+      changedById: ownerId,
+      note: `${FULL_PAYMENT_NOTIFIED_PREFIX} Remaining balance of LKR ${remainingAmount.toFixed(2)} requested by owner.`,
+    },
+  });
+
+  return serializeOrder(await findCustomOrder(orderId));
 };

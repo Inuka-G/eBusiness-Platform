@@ -71,7 +71,7 @@ export default function AdminDashboard() {
   return (
     <main className="flex min-h-screen flex-col gap-8 p-6 sm:p-8 lg:p-10">
       <div>
-        <h1 className="font-headline text-3xl font-bold text-on-surface sm:text-4xl">
+        <h1 className="font-headline text-3xl font-bold tracking-tight text-on-surface sm:text-4xl">
           {greeting}, Hasi
         </h1>
 

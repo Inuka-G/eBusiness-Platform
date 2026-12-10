@@ -14,6 +14,7 @@ export default function CustomOrderPage() {
   const { user, loading: authLoading } = useAuth();
   const [orders, setOrders] = useState<CustomOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<CustomOrderTab>("request");
   const [search, setSearch] = useState("");

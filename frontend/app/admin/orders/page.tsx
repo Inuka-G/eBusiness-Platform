@@ -116,8 +116,9 @@ export default function AdminOrdersPage() {
       <div className="mx-auto max-w-6xl">
         <header className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-tertiary">Kitchen management</p>
-            <h1 className="mt-2 font-headline text-4xl font-bold">Standard orders</h1>
+            <h1 className="font-headline text-3xl font-bold tracking-tight text-on-surface sm:text-4xl">
+              Standard Orders
+            </h1>
             <p className="mt-2 max-w-2xl text-sm text-on-surface-variant">
               Review customer orders, delivery details, and requested dates before confirming availability.
             </p>

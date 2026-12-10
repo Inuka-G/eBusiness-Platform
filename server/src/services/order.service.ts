@@ -2,6 +2,12 @@ import { randomUUID } from "node:crypto";
 import { OrderStatus, OrderType, Prisma, type DeliveryMethod, type PaymentMethod } from "@prisma/client";
 import prisma from "../config/database.js";
 import type { AuthenticatedUser } from "../types/express.js";
+import {
+  CouponServiceError,
+  evaluatePercentageCoupon,
+  normalizeCouponCode,
+  type EvaluatedCoupon,
+} from "./coupon.service.js";
 
 export class InvalidOrderRequest extends Error {}
 
@@ -97,6 +103,13 @@ const detailSelect = {
   subtotal: true,
   discountAmount: true,
   deliveryFee: true,
+  promotion: {
+    select: {
+      code: true,
+      title: true,
+      discountValue: true,
+    },
+  },
   confirmedAt: true,
   preparedAt: true,
   deliveredAt: true,
@@ -170,6 +183,13 @@ export async function getOrderDetails(id: unknown, db: Pick<typeof prisma, "orde
     subtotal: order.subtotal.toFixed(2),
     discountAmount: order.discountAmount.toFixed(2),
     deliveryFee: order.deliveryFee.toFixed(2),
+    promotion: order.promotion
+      ? {
+          code: order.promotion.code,
+          title: order.promotion.title,
+          discountPercentage: Number(order.promotion.discountValue),
+        }
+      : null,
     updatedAt: order.updatedAt.toISOString(),
     confirmedAt: order.confirmedAt?.toISOString() ?? null,
     preparedAt: order.preparedAt?.toISOString() ?? null,
@@ -203,6 +223,7 @@ export interface CreateStandardOrderInput {
   deliveryMethod: DeliveryMethod;
   deliveryNotes?: string;
   paymentMethod: Extract<PaymentMethod, "ONLINE" | "BANK_TRANSFER" | "CASH">;
+  couponCode?: string;
 }
 
 export class OrderServiceError extends Error {
@@ -240,6 +261,8 @@ export const createStandardOrder = async (
   if (!customer.phone || customer.phone !== input.deliveryPhone) {
     throw new OrderServiceError(400, "Verify the mobile number used for this order.");
   }
+
+  const normalizedCouponCode = input.couponCode ? normalizeCouponCode(input.couponCode) : "";
 
   return db.$transaction(async (tx) => {
     const products = await tx.product.findMany({
@@ -288,10 +311,41 @@ export const createStandardOrder = async (
       (sum, item) => sum + toCents(item.estimatedUnitCost) * item.quantity,
       0,
     );
+
+    let appliedCoupon: EvaluatedCoupon | null = null;
+    if (normalizedCouponCode) {
+      const promotion = await tx.promotion.findUnique({
+        where: { code: normalizedCouponCode },
+        select: {
+          id: true,
+          title: true,
+          offerType: true,
+          code: true,
+          description: true,
+          discountType: true,
+          discountValue: true,
+          minOrderAmount: true,
+          startDate: true,
+          endDate: true,
+          isActive: true,
+        },
+      });
+      try {
+        appliedCoupon = evaluatePercentageCoupon(promotion, subtotalCents);
+      } catch (error) {
+        if (error instanceof CouponServiceError) {
+          throw new OrderServiceError(error.statusCode, error.message);
+        }
+        throw error;
+      }
+    }
+
+    const discountCents = appliedCoupon?.discountCents ?? 0;
+    const discountAmount = discountCents / 100;
     const deliveryFee = input.deliveryMethod === "PICKUP"
       ? 0
       : DELIVERY_FEES[input.deliveryArea];
-    const totalAmount = (subtotalCents + toCents(deliveryFee)) / 100;
+    const totalAmount = Math.max(0, subtotalCents - discountCents + toCents(deliveryFee)) / 100;
     const orderNumber = `ORD-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     const deliveryNotes = [
       `Area: ${input.deliveryArea}`,
@@ -314,16 +368,19 @@ export const createStandardOrder = async (
         deliveryFee,
         deliveryNotes,
         subtotal: subtotalCents / 100,
-        discountAmount: 0,
+        discountAmount,
         totalAmount,
+        promotionId: appliedCoupon?.promotionId ?? null,
         estimatedCost: costCents / 100,
-        estimatedProfit: (subtotalCents - costCents) / 100,
+        estimatedProfit: (subtotalCents - discountCents - costCents) / 100,
         customerNotes: input.deliveryNotes?.trim() || null,
         items: { create: orderItems },
         statusHistory: {
           create: {
             status: "PENDING_REVIEW",
-            note: "Customer submitted a standard order for owner review.",
+            note: appliedCoupon
+              ? `Customer submitted a standard order for owner review (Coupon ${appliedCoupon.code} · ${appliedCoupon.discountPercentage}% off applied).`
+              : "Customer submitted a standard order for owner review.",
             changedById: customer.id,
           },
         },
@@ -343,6 +400,7 @@ export const createStandardOrder = async (
         orderNumber: true,
         status: true,
         subtotal: true,
+        discountAmount: true,
         deliveryFee: true,
         totalAmount: true,
         createdAt: true,
@@ -352,8 +410,11 @@ export const createStandardOrder = async (
     return {
       ...order,
       subtotal: Number(order.subtotal),
+      discountAmount: order.discountAmount !== undefined ? Number(order.discountAmount) : discountAmount,
       deliveryFee: Number(order.deliveryFee),
       totalAmount: Number(order.totalAmount),
+      couponCode: appliedCoupon?.code ?? null,
+      discountPercentage: appliedCoupon?.discountPercentage ?? null,
       paymentMethod: input.paymentMethod,
     };
   });
